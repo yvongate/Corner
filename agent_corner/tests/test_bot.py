@@ -94,3 +94,11 @@ def test_bouton_bilan(monde, monkeypatch):
     u = touche(data="bilan")
     asyncio.run(bot.choix(u, monde.context))
     assert textes(u)[-1] == "le bilan" and not monde.appels and not demandes()
+
+
+def test_bouton_tous_les_championnats(monde, monkeypatch):
+    monkeypatch.setattr(bot.meilleurs, "analyser", lambda suivi: suivi("calcul") or "les meilleurs")
+    u = touche(data="tous")
+    asyncio.run(bot.choix(u, monde.context))
+    assert textes(u)[-1] == "les meilleurs" and not monde.appels and demandes() == [("tous", "terminee")]
+    assert "tous" in [b.callback_data for ligne in bot.boutons().inline_keyboard for b in ligne]

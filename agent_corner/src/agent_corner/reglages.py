@@ -20,7 +20,14 @@ ROLES = {
     "contradicteur": "abonnement:claude-sonnet-5-6",
     "juge": "abonnement:claude-opus-5-6",
     "autopsie": "abonnement:claude-opus-5-6",
+    # Bouton « Tous les championnats » : quatre experts, puis un arbitre.
+    "expert_attaque": "abonnement:claude-opus-5-6",
+    "expert_defense": "abonnement:claude-opus-5-6",
+    "expert_contexte": "abonnement:claude-sonnet-5-6",
+    "expert_danger": "abonnement:claude-sonnet-5-6",
+    "arbitre": "abonnement:claude-opus-5-6",
 }
+EXPERTS = [r for r in ROLES if r.startswith("expert_")]
 
 
 def lire(nom, defaut=None):
@@ -46,8 +53,10 @@ def mode():
     return m
 
 
-def reflexion():
-    """Niveau de reflexion des IA de l'abonnement."""
+def reflexion(role=None):
+    """Niveau de reflexion des IA de l'abonnement. Experts et arbitre : toujours Extra."""
+    if role in (*EXPERTS, "arbitre"):
+        return "xhigh"
     r = lire("REFLEXION", "xhigh")
     if r not in ("low", "medium", "high", "xhigh", "max"):
         raise ValueError(f"REFLEXION doit etre low, medium, high, xhigh ou max, pas {r}")

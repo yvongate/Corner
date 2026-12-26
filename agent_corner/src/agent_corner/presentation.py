@@ -11,15 +11,44 @@ def message(championnat, rows, erreurs, fuseau):
     out = [f"{reglages.CHAMPIONNATS[championnat]} : 5 corners ou moins en 1re mi-temps"]
     if not rows:
         out += ["", "Aucun match à venir aujourd'hui."]
+    return "\n".join(out + groupes(rows, fuseau) + a_savoir(erreurs))
+
+
+def meilleurs(rows, votes, joues, autres, erreurs, limite, fuseau):
+    """Reponse pour tous les championnats. `votes` : {match: (pour, contre)} des experts ;
+    `joues` : matchs du jour calcules ; `autres` : OUI du calcul non retenus."""
+    out = ["🌍 Les meilleurs matchs du jour : 5 corners ou moins en 1re mi-temps"]
+    if joues:
+        out.append(f"{joues} match(s) à venir calculé(s), {len(rows)} retenu(s)")
+    if not rows:
+        out += ["", "Aucun OUI du calcul aujourd'hui : rien à étudier." if joues else "Aucun match à venir aujourd'hui."]
+    out += groupes(rows, fuseau, votes)
+    if autres:
+        out += ["", f"{autres} autre(s) OUI du calcul non étudié(s) : touche leur championnat pour les voir."]
+    if limite:
+        out += ["", "⛔ Limite de ton forfait Claude atteinte : j'ai arrêté là.",
+                "Les matchs non raisonnés seront repris si tu redemandes avant leur coup d'envoi.", f"({limite})"]
+    return "\n".join(out + a_savoir(erreurs))
+
+
+def a_savoir(erreurs):
+    return ["", "⚠️ À savoir"] + [f"- {e}" for e in erreurs] if erreurs else []
+
+
+def groupes(rows, fuseau, votes=None):
+    """Les matchs ranges par decision ; avec `votes`, chaque match porte aussi son championnat."""
+    out = []
     for cle, titre in TITRES:
         groupe = [r for r in rows if finale(r) == cle]
         if groupe:
             out += ["", titre]
         for r in groupe:
             heure = datetime.fromisoformat(r["start_time"].replace("Z", "+00:00")).astimezone(fuseau).strftime("%H:%M")
-            out.append(f"{heure}  {r['home']} - {r['away']} (calcul {100 * r['proba']:.0f} %)")
+            ligue = "" if votes is None else f"{reglages.CHAMPIONNATS[r['league']]}, "
+            out.append(f"{heure}  {r['home']} - {r['away']} ({ligue}calcul {100 * r['proba']:.0f} %)")
             if cle != "NON RAISONNE":
                 out.append(f"   {r['raison_retrait'] or r['avis_raison'] or 'calcul : ' + r['motif']}")
-    if erreurs:
-        out += ["", "⚠️ À savoir"] + [f"- {e}" for e in erreurs]
-    return "\n".join(out)
+            if votes and r["match_id"] in votes:
+                pour, contre = votes[r["match_id"]]
+                out.append(f"   Experts : {pour} pour, {contre} contre")
+    return out

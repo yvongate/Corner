@@ -4,7 +4,7 @@ import logging
 import sys
 from datetime import datetime
 
-from . import bilan, fiches, graphe, reglages
+from . import bilan, fiches, graphe, meilleurs, reglages
 from .calcul import prediction
 from .collecte import collecte
 
@@ -14,8 +14,9 @@ def main():
         sys.stdout.reconfigure(encoding="utf-8")
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     ap = argparse.ArgumentParser(prog="agent_corner")
-    ap.add_argument("action", choices=["analyser", "calcul", "fiches", "bilan", "bot"],
-                    help="analyser : tout, avec le raisonnement ; calcul : sans IA ; "
+    ap.add_argument("action", choices=["analyser", "tous", "calcul", "fiches", "bilan", "bot"],
+                    help="analyser : tout, avec le raisonnement ; tous : les 4 meilleurs matchs des 4 championnats, "
+                         "etudies par les experts ; calcul : sans IA ; "
                          "fiches : etudie d'avance toutes les equipes ; bilan : resultats ; bot : lance Telegram")
     ap.add_argument("championnat", nargs="?", default="", help=", ".join(reglages.CHAMPIONNATS.values()))
     args = ap.parse_args()
@@ -26,6 +27,9 @@ def main():
             return
         if args.action == "bilan":
             print(bilan.produire())
+            return
+        if args.action == "tous":
+            print(meilleurs.analyser(suivi=lambda texte: print("...", texte, flush=True)))
             return
         league = reglages.championnat(args.championnat)
         if args.action == "analyser":

@@ -6,6 +6,7 @@ l'environnement ou dans .env ; elle n'est jamais affichee ni enregistree.
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -27,14 +28,30 @@ FOURNISSEURS = {
 }
 EN_MEME_TEMPS = threading.BoundedSemaphore(3)    # appels simultanes, tous matchs confondus
 JOURNAL = threading.Lock()
+EPUISE = re.compile(r"hit your\b.*\blimit|(usage|session|weekly|5-hour|daily) limit|limit (was )?reached|out of (extra )?usage", re.I)
+REPOS = 60           # secondes sans nouvel appel apres une limite atteinte
+_limite = {"quand": None, "texte": ""}
 
 
 class ErreurIA(RuntimeError):
     """L'IA n'a pas donne de reponse utilisable."""
 
 
+class LimiteForfait(ErreurIA):
+    """Le forfait est epuise : inutile d'essayer les appels suivants."""
+
+
+def _refuser(texte):
+    """L'erreur qui convient a un refus de Claude Code."""
+    if EPUISE.search(texte):
+        _limite.update(quand=time.monotonic(), texte=texte)
+        return LimiteForfait(texte)
+    return ErreurIA(texte)
+
+
 class IA:
-    def __init__(self, nom):
+    def __init__(self, nom, reflexion=None):
+        self.reflexion = reflexion or reglages.reflexion()
         fournisseur, _, self.modele = nom.partition(":")
         if fournisseur not in FOURNISSEURS or not self.modele:
             raise ErreurIA(f"IA inconnue : {nom}. Format : fournisseur:modele, avec {', '.join(FOURNISSEURS)}")
@@ -46,6 +63,8 @@ class IA:
 
     def demander(self, messages):
         with EN_MEME_TEMPS:
+            if not self.adresse and _limite["quand"] is not None and time.monotonic() - _limite["quand"] < REPOS:
+                raise LimiteForfait(_limite["texte"])
             return self._api(messages) if self.adresse else self._claude_code(messages)
 
     def _noter(self, fin, usage):
@@ -70,7 +89,7 @@ class IA:
             consignes.write_text(messages[0]["content"], encoding="utf-8")
             try:
                 r = subprocess.run(
-                    [exe, "-p", "--model", self.modele, "--effort", reglages.reflexion(), "--system-prompt-file", str(consignes),
+                    [exe, "-p", "--model", self.modele, "--effort", self.reflexion, "--system-prompt-file", str(consignes),
                      "--tools", "", "--safe-mode", "--strict-mcp-config", "--no-session-persistence",
                      "--output-format", "json"],
                     input=texte, capture_output=True, encoding="utf-8", cwd=vide, env=env, timeout=1800)
@@ -79,11 +98,11 @@ class IA:
         try:
             data = json.loads(r.stdout)
         except json.JSONDecodeError:
-            raise ErreurIA(f"{self.nom} : {(r.stderr or r.stdout).strip()[:300] or 'reponse vide'}") from None
+            raise _refuser(f"{self.nom} : {(r.stderr or r.stdout).strip()[:300] or 'reponse vide'}") from None
         self._noter(data.get("subtype"), {**(data.get("usage") or {}), "modeles": data.get("modelUsage"),
                                           "equivalent_api": data.get("total_cost_usd")})
         if data.get("is_error"):       # limite du forfait atteinte, connexion expiree...
-            raise ErreurIA(f"{self.nom} : {str(data.get('result'))[:300]}")
+            raise _refuser(f"{self.nom} : {str(data.get('result'))[:300]}")
         return data.get("result") or ""
 
     def _api(self, messages, essais=4):

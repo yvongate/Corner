@@ -17,7 +17,7 @@ from .calcul import prediction
 from .calcul.analyse import League
 from .collecte import collecte, source
 from .presentation import message
-from .raisonnement import dossier, equipe, roles
+from .raisonnement import dossier, equipe, recherche, roles
 
 
 # ---- etude d'un match --------------------------------------------------------
@@ -41,10 +41,10 @@ def complet(etat):
     return "\n".join([etat["dossier"]] + [equipe.ecrire(e["nom"], etat["fiches"][i]) for i, e in enumerate(etat["equipes"])])
 
 
-def _consulter(role, etat, texte):
+def _consulter(role, etat, texte, enquete=None):
     if role in etat["avis"]:                 # deja enregistre lors d'une demande interrompue
         return {}
-    a = roles.consulter(role, texte)
+    a = roles.enqueter(role, texte, enquete) if enquete else roles.consulter(role, texte)
     decisions.enregistrer_avis(etat["id"], a)
     return {"avis": {role: a}}
 
@@ -125,12 +125,16 @@ def calculer(etat: Demande):
 def preparer(etat: Demande):
     """Un dossier par OUI du calcul qui n'a pas encore de decision."""
     todo = [r for r in decisions.lignes(etat["matchs"]) if decisions.finale(r) == "NON RAISONNE"]
-    if not todo:
-        return {"dossiers": []}
-    lg = League(etat["championnat"])
+    dossiers, erreurs = monter(etat["championnat"], todo) if todo else ([], [])
+    return {"dossiers": dossiers, "erreurs": erreurs}
+
+
+def monter(championnat, todo):
+    """Ce que les IA liront sur ces matchs d'un championnat : (dossiers, erreurs)."""
+    lg = League(championnat)
     season = lg.matches[-1]["season"]
     d = dossier.Dossier(lg, decisions.maintenant(), season)
-    fixtures = {f["id"]: f for f in source.fixtures(etat["championnat"])}
+    fixtures = {f["id"]: f for f in source.fixtures(championnat)}
     out, erreurs = [], []
     for r in todo:
         nom = f"{r['home']} - {r['away']}"
@@ -139,11 +143,12 @@ def preparer(etat: Demande):
             m = {"id": f["id"], "start_time": f["start_time"], "season": season,
                  "home": f["home"]["name"], "home_id": f["home"]["id"],
                  "away": f["away"]["name"], "away_id": f["away"]["id"]}
-            out.append({"id": f["id"], "match": nom, "dossier": d.match(m, r, dossier.missing(f["id"])),
+            texte = d.match(m, r, dossier.missing(f["id"]))
+            out.append({"id": f["id"], "match": nom, "dossier": texte, "enquete": recherche.Enquete(d, m, texte),
                         "equipes": [equipe.etudier(d, m[f"{s}_id"], m[s]) for s in ("home", "away")]})
         except Exception as e:       # un dossier impossible n'arrete pas les autres
             erreurs.append(f"{nom} : dossier impossible ({type(e).__name__})")
-    return {"dossiers": out, "erreurs": erreurs}
+    return out, erreurs
 
 
 def vers_etudes(etat: Demande):

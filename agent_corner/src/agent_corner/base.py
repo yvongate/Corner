@@ -67,6 +67,10 @@ CREATE TABLE IF NOT EXISTS autopsies (       -- un OUI rate, etudie une seule fo
 CREATE TABLE IF NOT EXISTS demandes (        -- une ligne par analyse demandee au bot
     league TEXT NOT NULL, le TEXT NOT NULL, etat TEXT NOT NULL, duree_s INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS choix (           -- les meilleurs matchs du jour, tous championnats ; jamais remplaces
+    jour TEXT NOT NULL, match_id TEXT NOT NULL,
+    PRIMARY KEY (jour, match_id)
+);
 CREATE TABLE IF NOT EXISTS predictions (
     match_id TEXT PRIMARY KEY, league TEXT NOT NULL, start_time TEXT NOT NULL,
     home TEXT, away TEXT, proba REAL NOT NULL, reference REAL NOT NULL, attendu REAL,

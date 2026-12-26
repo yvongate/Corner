@@ -108,3 +108,10 @@ def test_autopsie_en_panne_le_bilan_reste_affiche(ajouter, monkeypatch):
 def test_autopsie_incomplete_refusee(texte):
     with pytest.raises(ValueError):
         autopsie.lire(texte)
+
+
+def test_les_matchs_des_experts_sont_comptes_a_part(ajouter):
+    ajouter("expert", (3, 2), roles={"arbitre": "GARDER"})
+    ajouter("classique", (4, 2), roles={"analyste": "GARDER", "contradicteur": "GARDER"})
+    t = bilan.texte(bilan.lire())
+    assert "OUI réussis : 1/2" in t and "4 experts : 1/1" in t and "par championnat : 0/1" in t

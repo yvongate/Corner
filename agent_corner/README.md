@@ -33,6 +33,27 @@ flowchart LR
 
 L'orchestration utilise [LangGraph](https://github.com/langchain-ai/langgraph) : voir `src/agent_corner/graphe.py`.
 
+## Tous les championnats
+
+Le bouton **🌍 Tous les championnats** calcule les quatre championnats, chacun avec ses seuls matchs. Il garde les **4 OUI** du calcul qui dépassent le plus la moyenne de leur championnat, puis les fait étudier plus profondément.
+
+```mermaid
+flowchart LR
+    A[Calcul des 4 championnats] --> B[4 meilleurs matchs]
+    B --> E1[Expert attaque]
+    B --> E2[Expert défense]
+    B --> E3[Expert contexte]
+    B --> E4[Contradicteur]
+    E1 & E2 & E3 & E4 <-->|questions| D[(Base Flashscore)]
+    E1 & E2 & E3 & E4 --> V[Contrôle des chiffres] --> J[Arbitre] --> R[OUI ou JE PASSE]
+```
+
+- La méthode s'inspire de [STORM](https://storm-project.stanford.edu/research/storm/) (Stanford) : plusieurs points de vue posent des questions, creusent, puis tout est réuni. Ici, les réponses viennent de la base du projet, pas d'internet.
+- Chaque expert a deux tours de questions. Le programme répond, sans IA (`raisonnement/recherche.py`).
+- Un fait dont le chiffre n'est pas dans la source citée est retiré avant l'arbitrage.
+- 4 matchs par jour au plus. Un match refusé n'est pas remplacé.
+- Le bilan compte ces matchs à part. Rien ne prouve encore que cette étude réussit mieux que l'autre.
+
 ## Installer
 
 Il faut Python 3.12 ou plus. Par défaut, il faut aussi [Claude Code](https://claude.com/claude-code) installé et connecté à un compte Claude.
@@ -64,6 +85,7 @@ Avec le Python du projet (`.venv\Scripts\python` sous Windows) :
 |---|---|
 | `python -m agent_corner bot` | Lance le bot Telegram |
 | `python -m agent_corner analyser "Serie A"` | Analyse complète des matchs du jour |
+| `python -m agent_corner tous` | Les 4 meilleurs matchs du jour, étudiés par les experts |
 | `python -m agent_corner fiches "Serie A"` | Prépare ou met à jour les fiches de toutes les équipes |
 | `python -m agent_corner bilan` | Résultats réels et autopsies |
 | `python -m agent_corner calcul "Serie A"` | Calcul seul, sans IA |

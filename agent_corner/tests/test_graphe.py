@@ -34,7 +34,7 @@ class FausseIA:
     def __init__(self):
         self.prevu, self.appels = {}, []
 
-    def __call__(self, nom):
+    def __call__(self, nom, reflexion=None):
         outer = self
 
         class Appel:

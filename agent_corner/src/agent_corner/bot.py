@@ -1,4 +1,4 @@
-"""Le bot Telegram : un bouton par championnat, un pour le bilan, puis la reponse.
+"""Le bot Telegram : un bouton par championnat, un pour tous, un pour le bilan, puis la reponse.
 
 Le bot interroge Telegram (aucun port ouvert) et n'obeit qu'a TELEGRAM_UTILISATEUR.
 Une seule analyse a la fois ; elle tourne a part pour que le bot reste joignable.
@@ -12,17 +12,19 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.error import Conflict, InvalidToken, TelegramError
 from telegram.ext import Application, CallbackQueryHandler, MessageHandler, filters
 
-from . import base, bilan, decisions, graphe, reglages
+from . import base, bilan, decisions, graphe, meilleurs, reglages
 
 log = logging.getLogger(__name__)
 LIMITE = 4000         # Telegram refuse un message de plus de 4096 caracteres
 CHOIX = "Quel championnat ? J'analyse seulement les matchs d'aujourd'hui."
+TOUS = "Tous les championnats"
 
 
 def boutons():
     b = [InlineKeyboardButton(nom, callback_data=cle) for cle, nom in reglages.CHAMPIONNATS.items()]
     return InlineKeyboardMarkup([b[i:i + 2] for i in range(0, len(b), 2)]
-                                + [[InlineKeyboardButton("📊 Bilan", callback_data="bilan")]])
+                                + [[InlineKeyboardButton(f"🌍 {TOUS}", callback_data="tous")],
+                                   [InlineKeyboardButton("📊 Bilan", callback_data="bilan")]])
 
 
 def morceaux(texte):
@@ -65,7 +67,7 @@ async def choix(update, context):
     if not await autorise(update):
         return
     await q.answer()
-    nom, chat = {**reglages.CHAMPIONNATS, "bilan": "Bilan"}.get(q.data), update.effective_chat
+    nom, chat = {**reglages.CHAMPIONNATS, "tous": TOUS, "bilan": "Bilan"}.get(q.data), update.effective_chat
     if not nom:
         return
     if context.bot_data.get("en_cours"):
@@ -81,6 +83,8 @@ async def choix(update, context):
             asyncio.run_coroutine_threadsafe(montrer(suivi, f"⏳ {nom} : {etape}"), boucle)
         if q.data == "bilan":
             texte = await asyncio.to_thread(bilan.produire, suivi=dire)
+        elif q.data == "tous":
+            texte = await asyncio.to_thread(meilleurs.analyser, suivi=dire)
         else:
             dire("je télécharge les derniers matchs…")
             texte = await asyncio.to_thread(graphe.analyser, q.data, suivi=dire)
