@@ -1,0 +1,19 @@
+# Tout est prive par defaut : seuls agent_corner/ et le README sont publies.
+/*
+!/.gitignore
+!/agent_corner/
+!/README.md
+
+.env
+.env.*
+!/agent_corner/.env.example
+.venv/
+__pycache__/
+*.pyc
+*.db
+*.db-*
+*.log
+*.jsonl
+*.egg-info/
+.pytest_cache/
+data/

@@ -1,0 +1,13 @@
+## Lire le dossier
+- Une ligne par match joué cette saison : date, D = domicile ou E = extérieur, adversaire (son rang à ce moment, son genre), corners de 1re mi-temps obtenus-concédés.
+- « prevu » : niveau attendu contre cet adversaire.
+- « pression » : pression offensive de l'équipe / de l'adversaire. 0 = moyenne du championnat, +1 = nettement au-dessus.
+- « buts » : buts de 1re mi-temps, avec la minute et le score vu par l'équipe. « minutes » : minutes des corners des deux équipes.
+- « lecture » : cause compatible avec un total inhabituel.
+- « dominant / moyen / domine » : genre d'équipe selon ce qu'elle produit et concède. « <=5 a/b » : a matchs sur b à 5 corners ou moins.
+- « scenario prevu » : volumes attendus aujourd'hui, avec la moyenne du championnat entre parenthèses.
+- « tableaux » : rang et moyenne par match en points, attaque et défense (saison, 8 derniers matchs, domicile ou extérieur). Défense 1re = celle qui encaisse le moins.
+- « ALERTES » : signaux à prendre en compte, qui ne décident pas seuls.
+- « equipe » : système habituel et titulaires habituels annoncés absents. La composition du jour n'est jamais donnée.
+- « FICHE » : étude de toutes les 1res mi-temps de la saison d'une équipe, écrite par un spécialiste qui a lu les statistiques et les commentaires de chaque match. Sers-t'en pour savoir pourquoi les corners arrivent et si cela peut se répéter contre l'adversaire du jour. C'est une interprétation : si elle contredit un chiffre du dossier, le chiffre a raison.
+- « AFFICHE » : type d'affiche d'après le classement et l'attaque actuels, puis ce que ce type a donné dans ce championnat. Haut et bas = 30 % des équipes ; grosse attaque = dans les 30 % qui marquent le plus. Le calcul tient déjà compte d'une grande partie de cet effet : ne baisse pas ta probabilité pour cette seule fréquence, cherche ce qu'elle signifie pour ces deux équipes. Méfie-toi des petits nombres de matchs.
