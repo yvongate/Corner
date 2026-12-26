@@ -29,9 +29,27 @@ flowchart LR
 - **Analyste et contradicteur :** deux IA étudient le match séparément. Un juge tranche si elles ne sont pas d'accord.
 - **OUI** demande l'accord du calcul **et** du raisonnement. Une panne ne donne jamais un OUI.
 - Chaque décision est enregistrée avant le coup d'envoi et n'est jamais refaite.
-- **Bilan :** taux de réussite réel, et autopsie de chaque OUI raté.
+- **Bilan :** taux de réussite réel, autopsie de chaque OUI raté, et notes de chaque IA (décisions justes, confiance annoncée contre réalité).
+- **Leçons :** voir ci-dessous.
 
 L'orchestration utilise [LangGraph](https://github.com/langchain-ai/langgraph) : voir `src/agent_corner/graphe.py`.
+
+## Apprendre de ses erreurs
+
+Chaque OUI raté est étudié une fois : ce qui s'est passé, pourquoi, ce que les IA ont manqué, et la leçon. Tout est rangé dans `data/lecons.md`, et **toutes les IA le lisent avant chaque décision**, quel que soit le bouton.
+
+Une liste d'échecs peut rendre une IA trop méfiante. D'où ces règles :
+
+- Une IA ne lit que les leçons du championnat du match, 12 au plus, les plus proches du match d'abord. Le fichier les garde toutes.
+- L'autopsie choisit un **signe** connu avant le match (par exemple : l'équipe qui reçoit concède beaucoup de corners). Le programme compte combien d'anciens matchs portaient ce signe et sont quand même restés à 5 corners ou moins, puis dit si le signe est présent aujourd'hui.
+- Une leçon ne suffit jamais à refuser un match. Chaque IA doit écrire laquelle s'applique, avec des faits du dossier, ou « aucune ».
+- La malchance est notée, sans consigne.
+
+Le bilan sépare les OUI décidés avec et sans leçons. Le juge et l'arbitre lisent aussi les notes des IA, à partir de 20 matchs terminés.
+
+Le bouton **🔄 Mettre à jour** prépare un championnat avant l'analyse : résultats, OUI ratés, puis fiches en retard ou manquantes. Compte environ 11 minutes pour 20 fiches. S'il s'arrête en route, relance-le : il reprend où il en était.
+
+Ce bouton fait gagner du temps, mais l'oublier ne fausse rien. Chaque analyse vérifie elle-même, avant de décider, que les résultats du championnat, ses leçons et les fiches des équipes étudiées sont à jour, et fait ce qui manque. Si une mise à jour échoue, la réponse le dit.
 
 ## Tous les championnats
 
@@ -77,6 +95,13 @@ Sous Linux ou macOS : `python3.12 -m venv .venv`, `.venv/bin/python` et `cp`.
 
 Le bot n'obéit qu'à cet identifiant. Il marche tant que la fenêtre est ouverte.
 
+Il t'écrit de lui-même :
+
+- **au démarrage**, pour confirmer qu'il tourne et que Claude est connecté ;
+- **une fois par jour**, si la connexion à Claude est perdue ou se termine dans les 10 jours, avec la marche à suivre.
+
+Pendant une demande, il dit en clair ce qui bloque : limite du forfait, connexion perdue, Flashscore injoignable. Si l'ordinateur est éteint ou sans Internet, il ne peut pas prévenir.
+
 ## Commandes
 
 Avec le Python du projet (`.venv\Scripts\python` sous Windows) :
@@ -88,7 +113,8 @@ Avec le Python du projet (`.venv\Scripts\python` sous Windows) :
 | `python -m agent_corner tous` | Les 4 meilleurs matchs du jour, étudiés par les experts |
 | `python -m agent_corner fiches "Serie A"` | Prépare ou met à jour les fiches de toutes les équipes |
 | `python -m agent_corner fiches "Premier League" Chelsea Arsenal` | Seulement les équipes nommées |
-| `python -m agent_corner bilan` | Résultats réels et autopsies |
+| `python -m agent_corner maj "Serie A"` | Résultats, leçons et fiches en retard (bouton 🔄) |
+| `python -m agent_corner bilan` | Résultats réels, autopsies et notes des IA |
 | `python -m agent_corner calcul "Serie A"` | Calcul seul, sans IA |
 
 La première demande d'un championnat télécharge deux saisons, ce qui prend plusieurs minutes. Ensuite, seuls les nouveaux matchs sont téléchargés.
@@ -104,11 +130,15 @@ Matchs, fiches, décisions et bilans sont dans `data/corner.db`, une base SQLite
 
 ## À faire
 
-Le bot tourne aujourd'hui sur un PC. Pour l'héberger sur un serveur (Render, par exemple) :
+Le bot tourne aujourd'hui sur un PC. Pour l'héberger sur un serveur (Render, par exemple), PC éteint :
 
-- [ ] **Garder les données :** un disque permanent, ou une base comme PostgreSQL. Sans cela, elles sont perdues à chaque redémarrage.
+- [ ] **Installer Claude Code** sur le serveur.
+- [ ] **Créer un jeton** avec `claude setup-token`. Il dure un an et demande un forfait payant. Il se met dans les réglages secrets du serveur, jamais dans le dépôt.
+- [ ] **Adapter le code :** aujourd'hui, `raisonnement/ia.py` ignore volontairement ce jeton (`CLAUDE_CODE_OAUTH_TOKEN`).
+- [ ] **Un disque permanent**, ou une base comme PostgreSQL, pour ne pas perdre la base et les fiches à chaque redémarrage.
 - [ ] **Un service toujours allumé :** le bot doit écouter Telegram en continu.
-- [ ] **La connexion à Claude :** sur un PC, le bot utilise Claude Code connecté à un compte. Sur un serveur, il faudra adapter ce point ou passer à une clé API, facturée à l'usage.
+
+Le forfait convient à un usage individuel. Pour ouvrir le bot à d'autres personnes, il faut une clé API, facturée à l'usage ([conditions](https://code.claude.com/docs/en/legal-and-compliance)).
 
 ## Tests
 

@@ -5,6 +5,7 @@ import pytest
 
 from agent_corner import base, decisions, fiches, graphe, reglages
 from agent_corner.raisonnement import equipe, roles
+from agent_corner.raisonnement.ia import ConnexionPerdue, LimiteForfait
 
 LIGUE = "italy/serie-a"
 PLUS_TARD = (datetime.now(timezone.utc) + timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -74,7 +75,8 @@ def ia(tmp_path, monkeypatch):
     def preparer(etat):
         rows = [r for r in decisions.lignes(etat["matchs"]) if decisions.finale(r) == "NON RAISONNE"]
         return {"dossiers": [{"id": r["match_id"], "match": r["home"], "dossier": f"dossier {r['match_id']}",
-                              "equipes": [equipe_test(r["match_id"], c) for c in (0, 1)]} for r in rows]}
+                              "equipes": [equipe_test(r["match_id"], c) for c in (0, 1)],
+                              "lecons": ("LECONS de ce championnat", 2)} for r in rows]}
     preparer.__annotations__ = {}
     monkeypatch.setattr(graphe, "preparer", preparer)
     return fausse
@@ -122,6 +124,14 @@ def test_reponse_incomplete_redemandee(ia):
     ia.prevu = {("analyste", "m1"): ["identite: seul", reponse("analyste")]}
     graphe.analyser(LIGUE)
     assert resultat()["m1"] == "OUI" and roles_appeles(ia, "m1").count("analyste") == 2
+
+
+@pytest.mark.parametrize("panne, dit", [(ConnexionPerdue("Not logged in"), "Claude n'est plus connecté"),
+                                        (LimiteForfait("resets 5pm"), "Limite de ton forfait Claude atteinte")])
+def test_arret_des_ia_dit_une_seule_fois(ia, panne, dit):
+    ia.prevu = {(r, m): panne for r in ("analyste", "contradicteur") for m in ("m1", "m2")}
+    texte = graphe.analyser(LIGUE)
+    assert texte.count(dit) == 1 and "seront repris" in texte and "OUI" not in resultat().values()
 
 
 def test_panne_jamais_oui_puis_reprise(ia):

@@ -29,6 +29,9 @@ FOURNISSEURS = {
 EN_MEME_TEMPS = threading.BoundedSemaphore(3)    # appels simultanes, tous matchs confondus
 JOURNAL = threading.Lock()
 EPUISE = re.compile(r"hit your\b.*\blimit|(usage|session|weekly|5-hour|daily) limit|limit (was )?reached|out of (extra )?usage", re.I)
+DECONNECTE = re.compile(r"not logged in|run /login|login (has )?expired|login reached its time limit"
+                        r"|oauth token .*(expired|revoked)|invalid authentication credentials", re.I)
+RECONNEXION = "ouvre un terminal, tape claude, puis /login"
 REPOS = 60           # secondes sans nouvel appel apres une limite atteinte
 _limite = {"quand": None, "texte": ""}
 
@@ -37,16 +40,34 @@ class ErreurIA(RuntimeError):
     """L'IA n'a pas donne de reponse utilisable."""
 
 
-class LimiteForfait(ErreurIA):
-    """Le forfait est epuise : inutile d'essayer les appels suivants."""
+class ArretIA(ErreurIA):
+    """Inutile d'essayer les appels suivants."""
 
 
-def _refuser(texte):
+class LimiteForfait(ArretIA):
+    def __str__(self):
+        return f"Limite de ton forfait Claude atteinte, attends la remise à zéro ({super().__str__()})."
+
+
+class ConnexionPerdue(ArretIA):
+    def __str__(self):
+        return f"Claude n'est plus connecté : {RECONNEXION}."
+
+
+def _refuser(texte, nom="IA"):
     """L'erreur qui convient a un refus de Claude Code."""
+    if DECONNECTE.search(texte):
+        return ConnexionPerdue(texte)
     if EPUISE.search(texte):
         _limite.update(quand=time.monotonic(), texte=texte)
         return LimiteForfait(texte)
-    return ErreurIA(texte)
+    return ErreurIA(f"{nom} : {texte}")
+
+
+def environnement():
+    """Sans ces variables, Claude Code n'herite pas d'une session ouverte et ne facture jamais une cle API."""
+    return {k: v for k, v in os.environ.items()
+            if k == "CLAUDE_CONFIG_DIR" or not k.upper().startswith(("ANTHROPIC", "CLAUDE"))}
 
 
 class IA:
@@ -78,10 +99,7 @@ class IA:
         exe = shutil.which("claude")
         if not exe:
             raise ErreurIA("Claude Code (commande claude) est introuvable")
-        # Sans ces variables, l'appel n'herite pas d'une session ouverte et ne facture jamais une cle API.
-        env = {k: v for k, v in os.environ.items()
-               if k == "CLAUDE_CONFIG_DIR" or not k.upper().startswith(("ANTHROPIC", "CLAUDE"))}
-        env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] = "1"
+        env = {**environnement(), "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}
         texte = "\n\n".join([messages[1]["content"]] + [
             ("Ta reponse precedente :\n" if m["role"] == "assistant" else "") + m["content"] for m in messages[2:]])
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as vide, tempfile.TemporaryDirectory() as autre:
@@ -98,11 +116,11 @@ class IA:
         try:
             data = json.loads(r.stdout)
         except json.JSONDecodeError:
-            raise _refuser(f"{self.nom} : {(r.stderr or r.stdout).strip()[:300] or 'reponse vide'}") from None
+            raise _refuser((r.stderr or r.stdout).strip()[:300] or "reponse vide", self.nom) from None
         self._noter(data.get("subtype"), {**(data.get("usage") or {}), "modeles": data.get("modelUsage"),
                                           "equivalent_api": data.get("total_cost_usd")})
         if data.get("is_error"):       # limite du forfait atteinte, connexion expiree...
-            raise _refuser(f"{self.nom} : {str(data.get('result'))[:300]}")
+            raise _refuser(str(data.get("result"))[:300], self.nom)
         return data.get("result") or ""
 
     def _api(self, messages, essais=4):

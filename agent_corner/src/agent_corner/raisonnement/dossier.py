@@ -119,6 +119,18 @@ class Dossier:
         return (f"   equipe: systeme habituel {usual['system']} ({usual['coach']})"
                 f" | titulaires habituels annonces absents: {', '.join(gone) or 'aucun'}")
 
+    def trous(self, m):
+        """Ce que la source n'a pas publie sur les matchs de la saison ; rien si tout est la."""
+        out = []
+        for s in SIDES:
+            past = self.lg.before(self.cut, m[f"{s}_id"], self.season)
+            sans = sum(not self.lg.comments.get(x["id"]) for x in past)
+            minutes = sum(not self.lg.corners_ok(x) for x in past)
+            if minutes:
+                out.append(f"{m[s]} : minutes des corners inconnues pour {minutes} match(s) sur {len(past)}"
+                           + (f", dont {sans} sans aucun commentaire" if sans else ""))
+        return [f"   DONNEES MANQUANTES: {' | '.join(out)}"] if out else []
+
     def match(self, m, p, absents):
         """`p` : prediction du calcul ; `absents` : [domicile, exterieur], voir `missing`."""
         exp, lg = self.expect(m["home_id"], m["away_id"]), self.lg
@@ -161,6 +173,7 @@ class Dossier:
         warn = lg.alerts(m["home_id"], m["away_id"], self.cut, self.season)
         out.append(f"   ALERTES: {', '.join(warn) or 'aucune'} (indicatif, ne decide pas)")
         out.append(f"   confrontations: {', '.join(h2h) or 'aucune'}")
+        out += self.trous(m)
         return "\n".join(out)
 
 

@@ -6,7 +6,7 @@ from collections import defaultdict
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 
-from . import autopsie, base, reglages
+from . import alertes, autopsie, base, lecons, notes, reglages
 from .collecte import collecte
 from .decisions import finale
 
@@ -34,7 +34,7 @@ def actualiser(maintenant=None):
             if n:
                 erreurs.append(f"{reglages.CHAMPIONNATS[ligue]} : {n} match(s) non téléchargé(s)")
         except Exception as e:       # un championnat en panne n'empeche pas le bilan des autres
-            erreurs.append(f"{reglages.CHAMPIONNATS[ligue]} : résultats indisponibles ({type(e).__name__})")
+            erreurs.append(f"{reglages.CHAMPIONNATS[ligue]} : résultats indisponibles. {alertes.expliquer(e)}")
     return erreurs
 
 
@@ -62,7 +62,7 @@ def rates(rows):
     return [r for r in rows if r["finale"] == "OUI" and r["total"] is not None and r["total"] > LIMITE]
 
 
-def texte(rows, erreurs=(), autopsies=None):
+def texte(rows, erreurs=(), autopsies=None, des_ia=()):
     finis = [r for r in rows if r["total"] is not None]
     oui = [r for r in finis if r["finale"] == "OUI"]
     evites = [r for r in finis if r["decision"] == "OUI" and r["finale"] == "JE PASSE"]
@@ -83,6 +83,10 @@ def texte(rows, erreurs=(), autopsies=None):
             out.append(f"   🌍 Étudiés par les 4 experts : {taux(experts)}")
             if autres := [r for r in oui if not r.get("arbitre")]:
                 out.append(f"   Étudiés par championnat : {taux(autres)}")
+        if avec := [r for r in oui if r.get("lecons")]:
+            out.append(f"   📓 Décidés avec des leçons : {taux(avec)}")
+            if sans := [r for r in oui if not r.get("lecons")]:
+                out.append(f"   Décidés sans leçon : {taux(sans)}")
         if len(oui) < VOLUME:
             out.append(f"   Objectif {100 * OBJECTIF:.0f} % sur {VOLUME} OUI : encore {VOLUME - len(oui)} avant de conclure.")
         else:
@@ -98,6 +102,7 @@ def texte(rows, erreurs=(), autopsies=None):
     if contre:
         juste = sum((r["finale"] == "OUI") == (r["total"] <= LIMITE) for r in contre)
         out += ["", f"⚖️ Désaccords entre les IA : {len(contre)} sur {len(deux)} matchs, le juge a eu raison {juste} fois"]
+    out += des_ia
     if oui or evites or passes:
         out += ["", "Pour comparer"]
         if evites:
@@ -113,10 +118,10 @@ def texte(rows, erreurs=(), autopsies=None):
                        f"{r['total']} corners ({r['corners']})")
     vues = [(r, autopsies[r["match_id"]]) for r in rates(rows) if r["match_id"] in (autopsies or {})]
     if vues:
-        compte = [(nom, sum(a["verdict"] == v for _, a in vues)) for v, nom in autopsie.VERDICTS.items()]
+        compte = [(nom, sum(a["verdict"] == v for _, a in vues)) for v, nom in lecons.VERDICTS.items()]
         out += ["", "🔍 Pourquoi des OUI ont raté", "   " + ", ".join(f"{nom} : {n}" for nom, n in compte)]
         for r, a in vues[:-RATES - 1:-1]:
-            out.append(f"• {r['home']} - {r['away']} : {autopsie.VERDICTS[a['verdict']]}. "
+            out.append(f"• {r['home']} - {r['away']} : {lecons.VERDICTS[a['verdict']]}. "
                        + a['raison'][:1].upper() + a['raison'][1:])
             if a["verdict"] != "MALCHANCE":
                 out.append(f"   Leçon : {a['lignes']['lecon']}")
@@ -131,4 +136,6 @@ def produire(suivi=None):
     erreurs = actualiser()
     rows = lire()
     erreurs += autopsie.completer(rates(rows), suivi)
-    return texte(rows, erreurs, autopsie.toutes())
+    if autopsies := autopsie.toutes():
+        lecons.ecrire_fichier()
+    return texte(rows, erreurs, autopsies, notes.bilan())

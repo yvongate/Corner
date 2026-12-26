@@ -17,7 +17,7 @@ Tu donnes aussi **ta propre probabilité** de 5 corners ou moins.
 - Il n'y a aucun quota de GARDER ou de PASSER : décide chaque match selon ses propres mérites.
 
 ## Réponse
-Exactement ces 12 lignes, en français, dans cet ordre. Chaque étape tient sur une seule ligne. Rien avant, rien après, pas de mise en forme.
+Exactement ces 13 lignes, en français, dans cet ordre. Chaque étape tient sur une seule ligne. Rien avant, rien après, pas de mise en forme.
 
 identite: le style des deux équipes
 adaptation: comment chacune se comporte face à ce genre d'adversaire
@@ -29,6 +29,7 @@ affiche: ce que ce type d'affiche (écart au classement, force des attaques) peu
 offensives: les deux équipes sont-elles offensives ?
 domicile: l'équipe à domicile va-t-elle attaquer, même si elle est faible ?
 enjeu: qui a besoin de gagner (titre, Europe, maintien) ?
+lecons: la leçon qui s'applique vraiment à ce match, avec les faits du dossier qui le montrent ; ou « aucune », et pourquoi en quelques mots
 contre: le meilleur argument contre ta décision
 decision: GARDER | 74 | la raison principale en une phrase courte
 

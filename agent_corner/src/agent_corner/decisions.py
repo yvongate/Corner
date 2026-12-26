@@ -32,12 +32,12 @@ def enregistrer_avis(match_id, a):
         con.commit()
 
 
-def trancher(match_id, a):
-    """La decision du raisonnement, une seule fois et avant le coup d'envoi."""
+def trancher(match_id, a, lecons=None):
+    """La decision du raisonnement, une seule fois et avant le coup d'envoi ; `lecons` : nombre de lecons lues."""
     with closing(base.connect()) as con:
-        n = con.execute("UPDATE predictions SET avis=?, avis_raison=?, avis_le=? WHERE match_id=? AND decision='OUI' "
+        n = con.execute("UPDATE predictions SET avis=?, avis_raison=?, avis_le=?, lecons=? WHERE match_id=? AND decision='OUI' "
                         "AND avis IS NULL AND retire_le IS NULL AND start_time>?",
-                        (a["decision"], a["raison"], maintenant(), match_id, maintenant())).rowcount
+                        (a["decision"], a["raison"], maintenant(), lecons, match_id, maintenant())).rowcount
         con.commit()
     if not n:
         raise RuntimeError("le match a commence avant la fin de l'etude")

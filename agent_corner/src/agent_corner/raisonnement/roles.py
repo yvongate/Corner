@@ -5,14 +5,15 @@ from .. import reglages
 from . import recherche
 from .ia import IA, ErreurIA
 
-CONSIGNES = Path(__file__).parent / "consignes"
+# Lues une fois au demarrage : modifier un fichier ne derange pas un bot deja lance.
+CONSIGNES = {f.stem: f.read_text(encoding="utf-8") for f in (Path(__file__).parent / "consignes").glob("*.md")}
 ETAPES = {
     "analyste": ["identite", "adaptation", "causes", "equipe", "scenario", "tableaux", "affiche", "offensives",
-                 "domicile", "enjeu", "contre", "decision"],
-    "contradicteur": ["affiche", "danger", "preuves", "repetition", "limites", "decision"],
-    "juge": ["desaccord", "verification", "poids", "decision"],
-    "arbitre": ["accords", "desaccords", "danger", "solidite", "decision"],
-    **{r: ["lecture", "scenario", "contre", "decision"] for r in reglages.EXPERTS},
+                 "domicile", "enjeu", "lecons", "contre", "decision"],
+    "contradicteur": ["affiche", "danger", "preuves", "repetition", "lecons", "limites", "decision"],
+    "juge": ["desaccord", "verification", "lecons", "poids", "decision"],
+    "arbitre": ["accords", "desaccords", "danger", "lecons", "solidite", "decision"],
+    **{r: ["lecture", "scenario", "lecons", "contre", "decision"] for r in reglages.EXPERTS},
 }
 TOURS = 2                # tours de questions d'un expert
 FAITS = range(3, 7)      # nombre de faits demandes
@@ -48,7 +49,7 @@ def ecrire(avis):
 
 def ouvrir(role, texte, *annexes):
     """L'IA du role et ses deux premiers messages : consignes, puis texte."""
-    consignes = "\n".join((CONSIGNES / f"{nom}.md").read_text(encoding="utf-8") for nom in (role, *annexes))
+    consignes = "\n".join(CONSIGNES[nom] for nom in (role, *annexes))
     return (IA(reglages.ia(role), reglages.reflexion(role)),
             [{"role": "system", "content": consignes}, {"role": "user", "content": texte}])
 

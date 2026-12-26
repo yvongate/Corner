@@ -1,0 +1,388 @@
+"""Les lecons, les notes des IA et la mise a jour, sur deux petits championnats inventes. Ni reseau ni IA."""
+import asyncio
+import json
+import sqlite3
+from contextlib import closing
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+import pytest
+
+from agent_corner import autopsie, base, bilan, bot, decisions, fiches, graphe, lecons, meilleurs, mise_a_jour, notes, reglages
+from agent_corner.calcul import signes
+from agent_corner.calcul.analyse import League
+from agent_corner.raisonnement import roles
+from agent_corner.raisonnement.ia import LimiteForfait
+
+A, B = "italy/serie-a", "england/premier-league"
+DEBUT = datetime(2026, 8, 1, 15)
+SIGNE = "recoit: concede=beaucoup | visite: attaque=forte"
+
+
+@pytest.fixture
+def ligues(tmp_path, monkeypatch):
+    """Dans chaque championnat, 10 equipes et 90 matchs : e0 marque le plus, e9 concede le plus de corners."""
+    monkeypatch.setattr(reglages, "DATA", tmp_path)
+    monkeypatch.setattr(reglages, "CHAMPIONNATS", {A: "Serie A", B: "Premier League"})
+    with closing(base.connect()) as con:
+        for ligue, x in ((A, "a"), (B, "b")):
+            for n, (h, v) in enumerate([(i, (i + k) % 10) for k in range(1, 10) for i in range(10)]):
+                con.execute("INSERT INTO matches (id, league, season, start_time, home_id, home, away_id, away, home_goals,"
+                            " away_goals, ck1_home, ck1_away) VALUES (?,?,'s',?,?,?,?,?,?,?,?,?)",
+                            (f"{x}{n}", ligue, (DEBUT + timedelta(days=n)).strftime("%Y-%m-%dT%H:%M:%SZ"), f"{x}e{h}", f"{x}e{h}",
+                             f"{x}e{v}", f"{x}e{v}", 9 - h, 9 - v, v // 3, h // 2))
+        con.commit()
+
+
+def oui(id, ligue, avis="GARDER"):
+    with closing(base.connect()) as con:
+        con.execute("INSERT OR IGNORE INTO predictions (match_id, league, start_time, home, away, proba, reference, seuil, decision,"
+                    " avis, enregistre_le) SELECT id, ?, start_time, home, away, .8, .7, .75, 'OUI', ?, '' FROM matches WHERE id=?",
+                    (ligue, avis, id))
+        con.commit()
+
+
+def rate(id, ligue, verdict="PARTIEL", lecon="regarder les centres", signe=SIGNE, format=autopsie.FORMAT):
+    """Un OUI rate, avec son autopsie."""
+    oui(id, ligue)
+    a = {"format": format, "verdict": verdict, "raison": f"raison {id}",
+         "lignes": {**{k: f"{k} {id}" for k in autopsie.LIGNES}, "lecon": lecon, "signe": signe}}
+    with closing(base.connect()) as con:
+        con.execute("UPDATE matches SET ck1_home=5, ck1_away=4 WHERE id=?", (id,))
+        con.execute("INSERT INTO autopsies VALUES (?,'ia',?,'')", (id, json.dumps(a)))
+        con.commit()
+
+
+def demain(x, h, v):
+    return {"id": "futur", "start_time": "2027-01-01T15:00:00Z", "season": "s", "home_id": f"{x}e{h}", "home": f"{x}e{h}",
+            "away_id": f"{x}e{v}", "away": f"{x}e{v}"}
+
+
+# ---- les signes -------------------------------------------------------------------
+
+def test_signes_connus_avant_le_match_seulement(ligues):
+    m = demain("a", 9, 0)
+    avant = signes.Signes(League(A)).match(m)
+    assert avant[0]["concede"] == "beaucoup" and avant[0]["place"] == "bas" and avant[1]["attaque"] == "forte"
+    debut = League(A).matches[10]
+    assert signes.Signes(League(A)).match(debut) is None                       # moins de 5 matchs joues
+    milieu = League(A).matches[60]
+    attendu = signes.Signes(League(A)).match(milieu)
+    with closing(base.connect()) as con:                                        # changer la suite ne change rien
+        con.execute("UPDATE matches SET ck1_home=9, home_goals=9 WHERE start_time>=?", (milieu["start_time"],))
+        con.commit()
+    assert signes.Signes(League(A)).match(milieu) == attendu
+
+
+def test_absents_comptes_parmi_les_titulaires_habituels(ligues):
+    lg = League(A)
+    lg.usual = lambda *a: {"eleven": {"p1": "", "p2": "", "p3": ""}}
+    lire = lambda *ids: signes.Signes(lg).match(demain("a", 9, 0), [ids, ()])[0]["absents"]
+    assert lire("p1", "p2") == "plusieurs" and lire("p1", "remplacant") == "peu"
+
+
+def test_compte_des_matchs_semblables(ligues):
+    s = signes.Signes(League(A))
+    signe = signes.lire(SIGNE)
+    bons, n, tous_bons, tous = s.compter(signe)
+    pareils = [m for m, x in s.passes if x[0]["concede"] == "beaucoup" and x[1]["attaque"] == "forte"]
+    assert n == len(pareils) > 0 and bons == sum(m["ck1_home"] + m["ck1_away"] <= 5 for m in pareils) and tous == len(s.passes)
+    assert s.compter(signe, sauf=pareils[0]["id"])[1] == n - 1                   # le match de la lecon ne se compte pas
+
+
+@pytest.mark.parametrize("texte", ["", "concede=beaucoup", "recoit: concede=enorme", "recoit: bidon=forte", "ailleurs: place=bas",
+                                   "recoit: place=bas, attaque=faible, subit=peu | visite: place=haut"])
+def test_signe_mal_ecrit_refuse(texte):
+    with pytest.raises(ValueError):
+        signes.lire(texte)
+
+
+@pytest.mark.parametrize("chiffres, mot", [((5, 19, 70, 100), "trop peu"), ((8, 20, 70, 100), "plus fort que d'habitude"),
+                                           ((14, 20, 70, 100), "n'a pas été"), ((13, 20, 70, 100), "écart trop petit")])
+def test_verdict_des_chiffres(chiffres, mot):
+    assert mot in signes.juger(*chiffres)
+
+
+def test_l_autopsie_ne_peut_pas_inventer_un_signe():
+    lignes = "\n".join([f"{x}: texte" for x in autopsie.LIGNES[:-1]] + ["signe: recoit: place=bas", "verdict: PARTIEL | raison"])
+    du_match = [{"place": "bas"}, {"place": "haut"}]
+    assert autopsie.lire(lignes, du_match)["lignes"]["signe"] == "recoit: place=bas"
+    for connus in ([{"place": "haut"}, {"place": "haut"}], None):
+        with pytest.raises(ValueError):
+            autopsie.lire(lignes, connus)
+
+
+# ---- le fichier -------------------------------------------------------------------
+
+def test_championnats_jamais_melanges(ligues):
+    rate("a80", A)
+    rate("b81", B, lecon="autre consigne")
+    texte, n = lecons.Lecons(League(A)).pour(demain("a", 9, 0), [(), ()])
+    assert n == 1 and "regarder les centres" in texte and "origine a80" in texte and "autre consigne" not in texte and "b81" not in texte
+    assert "signe présent dans le match d'aujourd'hui : OUI" in texte and "matchs semblables" in texte
+    assert "aujourd'hui : NON" in lecons.Lecons(League(A)).pour(demain("a", 0, 9), [(), ()])[0]
+
+
+def test_aucun_echec_aucune_lecon(ligues):
+    oui("a1", A)
+    assert lecons.Lecons(League(A)).pour(demain("a", 9, 0), [(), ()]) == ("", 0)
+    assert lecons.ecrire_fichier() == 0 and "Aucun OUI raté" in lecons.chemin().read_text(encoding="utf-8")
+
+
+def test_malchance_notee_sans_consigne_et_reussites_en_tete(ligues):
+    oui("a1", A)
+    rate("a80", A, verdict="MALCHANCE", signe="aucun")
+    texte, n = lecons.Lecons(League(A)).pour(demain("a", 9, 0), [(), ()])
+    assert n == 0 and "1 OUI réussi(s), 1 raté(s)" in texte and "raison a80 Rien à changer" in texte and "regarder" not in texte
+
+
+def test_les_lecons_du_jour_passent_avant_et_le_fichier_garde_tout(ligues):
+    for n in range(lecons.MAXIMUM + 3):
+        rate(f"a{60 + n}", A, lecon=f"consigne {n}.", signe=SIGNE if n == 0 else "aucun")
+    texte, n = lecons.Lecons(League(A)).pour(demain("a", 9, 0), [(), ()])
+    assert n == lecons.MAXIMUM and texte.index("consigne 0.") < texte.index("consigne 14.") and "consigne 1." not in texte
+    assert lecons.ecrire_fichier() == lecons.MAXIMUM + 3
+    fichier = lecons.chemin().read_text(encoding="utf-8")
+    assert all(f"consigne {k}." in fichier for k in range(15)) and fichier.index("## Serie A") < fichier.index("## Premier League")
+
+
+def test_seuls_les_oui_rates_attendent_une_lecon(ligues):
+    for id, avis in (("a80", "GARDER"), ("a81", "PASSER")):
+        oui(id, A, avis)
+        with closing(base.connect()) as con:
+            con.execute("UPDATE matches SET ck1_home=8 WHERE id=?", (id,))
+            con.commit()
+    assert lecons.Lecons(League(A)).en_attente == 1
+
+
+# ---- toutes les IA les lisent -------------------------------------------------------
+
+@pytest.fixture
+def lectures(ligues, monkeypatch):
+    """Ce que lit chaque role, avec le vrai montage des dossiers (graphe.monter) ; fiches et fixtures inventees."""
+    vus = {}
+
+    class IA:
+        def __init__(self, nom, reflexion=None):
+            self.nom, self.role = nom, nom.split(":")[1]
+
+        def demander(self, messages):
+            vus[self.role] = messages
+            if self.role == "autopsie":
+                return "\n".join([f"{x}: {messages[1]['content']}" for x in autopsie.LIGNES[:-1]] + ["signe: aucun", "verdict: PARTIEL | r"])
+            if self.role in reglages.EXPERTS and len(messages) == 2:
+                return "CHERCHER: semblables"
+            faits = ["fait: R1 | 15 | x"] * 3 if self.role in reglages.EXPERTS else []
+            passe = "PASSER" if self.role == "contradicteur" else "GARDER"           # force l'appel du juge
+            return "\n".join(faits + [f"{e}: texte" for e in roles.ETAPES[self.role][:-1]] + [f"decision: {passe} | 74 | raison"])
+    monkeypatch.setattr(roles, "IA", IA)
+    monkeypatch.setattr(reglages, "ia", lambda role: f"faux:{role}")
+    monkeypatch.setattr(reglages, "mode", lambda: "profond")
+    monkeypatch.setattr(fiches, "obtenir", lambda e: {"sections": {"style": f"fiche de {e['nom']}"}, "matchs": {}})
+    monkeypatch.setattr(graphe.equipe, "ecrire", lambda e, f: f"  == FICHE {e['nom']}")
+    monkeypatch.setattr(graphe.dossier, "missing", lambda _: [[], []])
+    monkeypatch.setattr(graphe.dossier.Dossier, "match", lambda self, m, p, absents: f"dossier {m['home']} - {m['away']}")
+    monkeypatch.setattr(graphe.equipe, "etudier", lambda d, t, nom: {"id": t, "nom": nom, "matchs": []})
+    monkeypatch.setattr(graphe.recherche.Enquete, "repondre", lambda self, q: "les 15 matchs")
+    plus_tard = (datetime.now(timezone.utc) + timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    monkeypatch.setattr(graphe.source, "fixtures", lambda ligue: [
+        {"id": f"futur-{ligue}", "start_time": plus_tard, "home": {"id": f"{x}e9", "name": f"{x}e9"}, "away": {"id": f"{x}e0", "name": f"{x}e0"}}
+        for x, l in (("a", A), ("b", B)) if l == ligue])
+    monkeypatch.setattr(graphe.collecte, "run", lambda _: 0)
+    monkeypatch.setattr(meilleurs.prediction, "today", lambda fixtures, now: fixtures)
+
+    def predire(ligue, now):
+        with closing(base.connect()) as con:
+            con.execute("INSERT OR IGNORE INTO predictions (match_id, league, start_time, home, away, proba, reference, seuil, decision,"
+                        " motif, enregistre_le) VALUES (?,?,?,'h','v',.8,.7,.75,'OUI','m','')", (f"futur-{ligue}", ligue, plus_tard))
+            con.commit()
+        return decisions.lignes([f"futur-{ligue}"])
+    monkeypatch.setattr(graphe.prediction, "predict_today", predire)
+    monkeypatch.setattr(autopsie, "demande", lambda lg, p, apres: (f"consigne rattrapee de {p['match_id']}", None))
+    rate("a80", A, lecon="consigne italienne")
+    rate("b81", B, lecon="consigne anglaise")
+    return vus
+
+
+def test_bouton_championnat_chaque_ia_lit_les_lecons(lectures):
+    texte = graphe.analyser(A)
+    assert set(lectures) == {"analyste", "contradicteur", "juge"} and "📓 Leçons lues : 1" in texte
+    for role, messages in lectures.items():
+        assert "consigne italienne" in messages[1]["content"] and "anglaise" not in messages[1]["content"], role
+        assert "« LECONS »" in messages[0]["content"] and "\nlecons: " in messages[0]["content"], role
+    assert decisions.lignes([f"futur-{A}"])[0]["lecons"] == 1
+    assert "lecons" in decisions.avis(f"futur-{A}")["analyste"]["etapes"]
+
+
+def test_bouton_tous_les_championnats_chaque_ia_lit_les_lecons_de_son_championnat(lectures, monkeypatch):
+    par_match = {}
+    vrai = roles.enqueter
+    monkeypatch.setattr(roles, "enqueter", lambda role, texte, e: par_match.setdefault((role, "be9" in texte), texte) and vrai(role, texte, e))
+    texte = meilleurs.analyser()
+    assert texte.count("📓 Leçons lues : 1") == 2 and set(lectures) == {*reglages.EXPERTS, "arbitre"} and len(par_match) == 8
+    for (role, anglais), lu in par_match.items():
+        assert ("consigne anglaise" in lu, "consigne italienne" in lu) == (anglais, not anglais), role
+    assert all("« LECONS »" in m[0]["content"] and "\nlecons: " in m[0]["content"] for m in lectures.values())
+
+
+def test_donnees_manquantes_annoncees_aux_ia(ligues):
+    lg = League(A)
+    d = SimpleNamespace(lg=lg, cut="2027", season="s")
+    sans = graphe.dossier.Dossier.trous(d, demain("a", 9, 0))
+    assert "ae9 : minutes des corners inconnues pour 18 match(s) sur 18, dont 18 sans aucun commentaire" in sans[0] and "| ae0" in sans[0]
+    lg.corners_ok = lambda m: True
+    assert graphe.dossier.Dossier.trous(d, demain("a", 9, 0)) == []
+
+
+@pytest.mark.parametrize("role", roles.CONSIGNES)
+def test_consignes_sans_nom_d_equipe_reelle(role):
+    """Un exemple avec une vraie equipe se melangerait aux donnees du match."""
+    assert not any(nom in roles.CONSIGNES[role] for nom in ("Leeds", "Chelsea", "Arsenal", "Benfica", "Porto", "Inter ", "Milan", "Madrid"))
+
+
+def oublier():
+    """Deux OUI rates, un par championnat, sans autopsie : le bouton de mise a jour n'a pas ete touche."""
+    with closing(base.connect()) as con:
+        con.execute("DELETE FROM autopsies")
+        con.commit()
+
+
+def test_une_analyse_etudie_d_abord_les_echecs_oublies(lectures):
+    oublier()
+    texte = graphe.analyser(A)
+    assert "📓 Leçons lues : 1" in texte and "À savoir" not in texte
+    assert all("consigne rattrapee de a80" in lectures[r][1]["content"] for r in ("analyste", "contradicteur", "juge"))
+    assert set(autopsie.toutes()) == {"a80"} and "rattrapee" in lecons.chemin().read_text(encoding="utf-8")   # pas l'autre championnat
+
+
+def test_tous_les_championnats_etudie_aussi_les_echecs_oublies(lectures):
+    oublier()
+    texte = meilleurs.analyser()
+    assert texte.count("📓 Leçons lues : 1") == 2 and set(autopsie.toutes()) == {"a80", "b81"} and "À savoir" not in texte
+
+
+@pytest.mark.parametrize("ou", ["demande", "completer"])
+def test_un_echec_impossible_a_etudier_n_arrete_pas_l_analyse(lectures, monkeypatch, ou):
+    oublier()
+    monkeypatch.setattr(autopsie, ou, lambda *a: 1 / 0)
+    texte = graphe.analyser(A)
+    assert "✅ OUI" in texte and "Leçons lues" not in texte and "1 OUI raté(s) pas encore étudié(s)" in texte
+
+
+def test_rien_a_rattraper_aucun_appel(lectures):
+    graphe.analyser(A)
+    assert "autopsie" not in lectures
+
+
+# ---- les notes ----------------------------------------------------------------------
+
+def noter(role, avis):
+    """`avis` : [(GARDER ou PASSER, proba, total de corners)]."""
+    with closing(base.connect()) as con:
+        for n, (d, p, total) in enumerate(avis):
+            con.execute("UPDATE matches SET ck1_home=?, ck1_away=0 WHERE id=?", (total, f"a{n}"))
+            con.execute("INSERT INTO avis VALUES (?,?,'ia',?,?,'r','{}','')", (f"a{n}", role, d, p))
+        con.commit()
+
+
+def test_notes_des_ia(ligues):
+    assert notes.bilan() == [] and notes.pour(["analyste"]) == ""
+    noter("analyste", [("GARDER", .8, 5), ("GARDER", .8, 6), ("PASSER", .4, 6), ("PASSER", .4, 5)])
+    x = notes.lire()["analyste"]
+    assert (x["n"], x["justes"]) == (4, 2) and x["annonce"] == pytest.approx(.6) and x["reel"] == .5
+    assert "2/4 décisions justes" in "\n".join(notes.bilan()) and "trop tôt" in notes.bilan()[-1]
+    assert notes.pour(["analyste"]) == ""                                        # pas encore montrees au juge
+
+
+@pytest.mark.parametrize("bas, mot", [(12, "trop confiante"), (15, "bien réglée"), (19, "trop prudente")])
+def test_notes_lues_apres_20_matchs(ligues, bas, mot):
+    noter("contradicteur", [("GARDER", .75, 3 if n < bas else 7) for n in range(20)])
+    assert mot in notes.pour(["analyste", "contradicteur"]) and "trop tôt" not in "\n".join(notes.bilan())
+
+
+def test_bilan_separe_avec_et_sans_lecons():
+    r = lambda n, total, lues: {"match_id": n, "total": total, "finale": "OUI", "decision": "OUI", "league": A, "analyste": None,
+                                "contradicteur": None, "start_time": "2026-12-20", "home": "h", "away": "a", "corners": "", "lecons": lues}
+    texte = bilan.texte([r(1, 4, None), r(2, 7, 0), r(3, 3, 2)])
+    assert "avec des leçons : 1/1" in texte and "sans leçon : 1/2" in texte
+    assert "leçon" not in bilan.texte([r(1, 4, None)])
+
+
+# ---- la mise a jour --------------------------------------------------------------------
+
+@pytest.fixture
+def maj(ligues, monkeypatch):
+    appels = []
+    monkeypatch.setattr(mise_a_jour.collecte, "run", lambda ligue: appels.append(("collecte", ligue)) or 0)
+    monkeypatch.setattr(autopsie, "demande", lambda lg, p, apres: (p["match_id"], None))
+    monkeypatch.setattr(autopsie.dossier, "Dossier", lambda *a: None)
+    monkeypatch.setattr(autopsie.roles, "consulter", lambda role, texte, verifier: appels.append(("autopsie", texte)) or {
+        "ia": "ia", **verifier("\n".join([f"{x}: neuve" for x in autopsie.LIGNES[:-1]] + ["signe: aucun", "verdict: PARTIEL | r"]))})
+    monkeypatch.setattr(fiches.equipe, "etudier", lambda d, t, nom: {"id": t, "nom": nom, "matchs": [{"id": f"dernier-{t}"}]})
+    monkeypatch.setattr(fiches, "derniere", lambda e, anciennes=False: (int(e["nom"] in faites), None))
+    faites = set()
+
+    def obtenir(e):
+        if panne := pannes.get(e["nom"]):
+            raise panne
+        faites.add(e["nom"])
+        appels.append(("fiche", e["nom"]))
+    pannes = {}
+    monkeypatch.setattr(fiches, "obtenir", obtenir)
+    return SimpleNamespace(appels=appels, pannes=pannes, faites=faites)
+
+
+def test_mise_a_jour_ne_fait_que_ce_qui_manque(maj):
+    rate("a80", A, format=1)                                                    # autopsie d'un ancien format : refaite une fois
+    rate("b81", B, format=1)
+    maj.faites.update({"ae0", "ae1"})
+    dits = []
+    texte = mise_a_jour.produire(A, dits.append)
+    assert [x for x in maj.appels if x[0] != "fiche"] == [("collecte", A), ("autopsie", "a80")]
+    assert "Fiches : 10/10 à jour (8 faite(s)" in texte and any("8 fiche(s) à faire sur 10, environ 5 min" in d for d in dits)
+    assert "neuve" in lecons.chemin().read_text(encoding="utf-8") and "Ce n'est pas fini" not in texte
+    maj.appels.clear()
+    mise_a_jour.produire(A)
+    assert maj.appels == [("collecte", A)]
+
+
+def test_forfait_epuise_pendant_la_mise_a_jour_puis_reprise(maj):
+    maj.pannes.update({f"ae{n}": LimiteForfait("resets 5pm") for n in range(3, 10)})
+    texte = mise_a_jour.produire(A)
+    assert "3/10 à jour" in texte and texte.count("Limite de ton forfait") == 1 and "Ce n'est pas fini" in texte
+    maj.pannes.clear()
+    assert "10/10 à jour (7 faite(s)" in mise_a_jour.produire(A)
+
+
+def test_bouton_mise_a_jour(ligues, monkeypatch):
+    monkeypatch.setenv("TELEGRAM_UTILISATEUR", "42")
+    monkeypatch.setattr(bot.mise_a_jour, "produire", lambda ligue, suivi: suivi("fiches") or f"fini {ligue}")
+
+    def toucher(data):
+        chat = SimpleNamespace(type="private", send_message=AsyncMock(return_value=SimpleNamespace(edit_text=AsyncMock())))
+        u = SimpleNamespace(effective_user=SimpleNamespace(id=42), effective_chat=chat, message=None,
+                            callback_query=SimpleNamespace(data=data, answer=AsyncMock()))
+        asyncio.run(bot.choix(u, SimpleNamespace(bot_data={})))
+        return chat.send_message.await_args_list
+    touches = lambda clavier: [b.callback_data for ligne in clavier.inline_keyboard for b in ligne]
+    assert "maj" in touches(bot.boutons())
+    menu, = toucher("maj")
+    assert touches(menu.kwargs["reply_markup"]) == [f"maj:{A}", f"maj:{B}"]
+    assert toucher(f"maj:{B}")[-1].args[0] == f"fini {B}" and not toucher("maj:inconnu")
+    with closing(base.connect()) as con:
+        assert not con.execute("SELECT * FROM demandes").fetchall()               # ce n'est pas une analyse
+
+
+def test_ancienne_base_acceptee_sans_rien_perdre(tmp_path, monkeypatch):
+    monkeypatch.setattr(reglages, "DATA", tmp_path)
+    with closing(sqlite3.connect(tmp_path / "corner.db")) as con:
+        ancien = base.SCHEMA.split("CREATE TABLE IF NOT EXISTS predictions")[1].split("lecons INTEGER")[0].rstrip().rstrip(",")
+        assert "lecons" not in ancien
+        con.execute("CREATE TABLE predictions" + ancien.replace("avis_le TEXT,", "avis_le TEXT") + "\n)")
+        con.execute("INSERT INTO predictions (match_id, league, start_time, proba, reference, seuil, decision, enregistre_le)"
+                    " VALUES ('x','l','2026',.8,.7,.75,'OUI','')")
+        con.commit()
+    for _ in range(2):
+        with closing(base.connect()) as con:
+            assert [(r["match_id"], r["lecons"]) for r in con.execute("SELECT * FROM predictions")] == [("x", None)]

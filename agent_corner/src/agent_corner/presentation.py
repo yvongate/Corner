@@ -7,6 +7,9 @@ from .decisions import finale
 TITRES = (("OUI", "✅ OUI"), ("JE PASSE", "⛔ JE PASSE"), ("NON RAISONNE", "⏳ NON RAISONNÉ (ce n'est pas un OUI)"))
 
 
+REPRISE = "Les matchs non raisonnés seront repris si tu redemandes avant leur coup d'envoi."
+
+
 def message(championnat, rows, erreurs, fuseau):
     out = [f"{reglages.CHAMPIONNATS[championnat]} : 5 corners ou moins en 1re mi-temps"]
     if not rows:
@@ -14,9 +17,10 @@ def message(championnat, rows, erreurs, fuseau):
     return "\n".join(out + groupes(rows, fuseau) + a_savoir(erreurs))
 
 
-def meilleurs(rows, votes, joues, autres, erreurs, limite, fuseau):
+def meilleurs(rows, votes, joues, autres, erreurs, arret, fuseau):
     """Reponse pour tous les championnats. `votes` : {match: (pour, contre)} des experts ;
-    `joues` : matchs du jour calcules ; `autres` : OUI du calcul non retenus."""
+    `joues` : matchs du jour calcules ; `autres` : OUI du calcul non retenus ;
+    `arret` : pourquoi les IA se sont arretees en route."""
     out = ["🌍 Les meilleurs matchs du jour : 5 corners ou moins en 1re mi-temps"]
     if joues:
         out.append(f"{joues} match(s) à venir calculé(s), {len(rows)} retenu(s)")
@@ -25,14 +29,13 @@ def meilleurs(rows, votes, joues, autres, erreurs, limite, fuseau):
     out += groupes(rows, fuseau, votes)
     if autres:
         out += ["", f"{autres} autre(s) OUI du calcul non étudié(s) : touche leur championnat pour les voir."]
-    if limite:
-        out += ["", "⛔ Limite de ton forfait Claude atteinte : j'ai arrêté là.",
-                "Les matchs non raisonnés seront repris si tu redemandes avant leur coup d'envoi.", f"({limite})"]
+    if arret:
+        out += ["", f"⛔ {arret}", f"J'ai arrêté là. {REPRISE}"]
     return "\n".join(out + a_savoir(erreurs))
 
 
 def a_savoir(erreurs):
-    return ["", "⚠️ À savoir"] + [f"- {e}" for e in erreurs] if erreurs else []
+    return ["", "⚠️ À savoir"] + [f"- {e}" for e in dict.fromkeys(erreurs)] if erreurs else []
 
 
 def groupes(rows, fuseau, votes=None):
@@ -48,6 +51,8 @@ def groupes(rows, fuseau, votes=None):
             out.append(f"{heure}  {r['home']} - {r['away']} ({ligue}calcul {100 * r['proba']:.0f} %)")
             if cle != "NON RAISONNE":
                 out.append(f"   {r['raison_retrait'] or r['avis_raison'] or 'calcul : ' + r['motif']}")
+                if r["lecons"]:
+                    out.append(f"   📓 Leçons lues : {r['lecons']}")
             if votes and r["match_id"] in votes:
                 pour, contre = votes[r["match_id"]]
                 out.append(f"   Experts : {pour} pour, {contre} contre")

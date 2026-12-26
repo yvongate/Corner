@@ -22,7 +22,7 @@ CHERCHER: semblables
 EQUIPE est le nom exact d'une des deux équipes. Les filtres sont facultatifs et se combinent avec « | » :
 lieu=domicile ou exterieur ; place=haut, milieu ou bas (place de l'adversaire au classement) ; genre=dominant, moyen ou domine (genre de l'adversaire) ; pause=mene, egalite ou est mene (score de cette équipe à la pause) ; total=haut (6 corners ou plus) ou bas (5 ou moins) ; derniers=8.
 
-Exemple : CHERCHER: chiffres | Leeds | lieu=exterieur | genre=dominant
+Exemple : CHERCHER: chiffres | NOM DE L'EQUIPE | lieu=exterieur | genre=dominant
 
 Chaque réponse porte un numéro (R1, R2…). Un petit nombre de matchs prouve peu : dis-le.
 
@@ -32,11 +32,12 @@ Exactement ces lignes, en français, dans cet ordre. Chacune tient sur une seule
 lecture: ce que ton point de vue montre pour ce match, en une à trois phrases
 fait: SOURCE | VALEUR | ce que cela montre
 scenario: la 1re mi-temps que tu attends, et ce qu'elle donne en corners
+lecons: la leçon qui s'applique vraiment à ce match, avec les faits du dossier qui le montrent ; ou « aucune », et pourquoi en quelques mots
 contre: le meilleur argument contre ta décision
 decision: GARDER | 74 | la raison principale en une phrase courte
 
 - Écris **3 à 6 lignes « fait »**, sur les points qui comptent le plus.
-- SOURCE : **DOSSIER**, le numéro d'une réponse (**R2**), ou une équipe et une date (**Leeds 11-08**). La FICHE n'est pas une source : appuie-toi sur les chiffres.
+- SOURCE : **DOSSIER**, le numéro d'une réponse (**R2**), ou une équipe et une date (**NOM DE L'EQUIPE MM-JJ**). La FICHE et les LECONS ne sont pas des sources : appuie-toi sur les chiffres.
 - VALEUR : le chiffre **recopié exactement** comme dans la source, sans calcul (exemples : 7/8, 1.9, 4-3). Pour une équipe et une date, les corners obtenus-concédés, ou une statistique de ce match.
 - Le programme contrôle chaque fait. Un chiffre qui n'est pas dans sa source est **retiré** avant que le juge lise ton avis.
 - Dernière ligne : GARDER ou PASSER, puis ta probabilité de 5 corners ou moins en pourcentage (74 n'est qu'un exemple), puis la raison.

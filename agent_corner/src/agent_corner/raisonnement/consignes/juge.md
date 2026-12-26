@@ -17,10 +17,11 @@ Tu donnes aussi **ta propre probabilité** de 5 corners ou moins.
 - Sers-toi seulement du dossier et des deux avis. Seule la 1re mi-temps compte.
 
 ## Réponse
-Exactement ces 4 lignes, en français, dans cet ordre. Chacune tient sur une seule ligne. Rien avant, rien après, pas de mise en forme.
+Exactement ces 5 lignes, en français, dans cet ordre. Chacune tient sur une seule ligne. Rien avant, rien après, pas de mise en forme.
 
 desaccord: le point précis qui les oppose
 verification: ce que le dossier confirme ou contredit chez chacun
+lecons: la leçon qui s'applique vraiment à ce match, avec les faits du dossier qui le montrent ; ou « aucune », et pourquoi en quelques mots
 poids: l'argument le plus solide, et pourquoi
 decision: GARDER | 74 | la raison principale en une phrase courte
 

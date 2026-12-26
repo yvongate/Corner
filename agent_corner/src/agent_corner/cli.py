@@ -4,7 +4,7 @@ import logging
 import sys
 from datetime import datetime
 
-from . import bilan, fiches, graphe, meilleurs, reglages
+from . import bilan, fiches, graphe, meilleurs, mise_a_jour, reglages
 from .calcul import prediction
 from .collecte import collecte
 
@@ -14,9 +14,9 @@ def main():
         sys.stdout.reconfigure(encoding="utf-8")
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     ap = argparse.ArgumentParser(prog="agent_corner")
-    ap.add_argument("action", choices=["analyser", "tous", "calcul", "fiches", "bilan", "bot"],
+    ap.add_argument("action", choices=["analyser", "tous", "calcul", "maj", "fiches", "bilan", "bot"],
                     help="analyser : tout, avec le raisonnement ; tous : les 4 meilleurs matchs des 4 championnats, "
-                         "etudies par les experts ; calcul : sans IA ; "
+                         "etudies par les experts ; calcul : sans IA ; maj : resultats, lecons et fiches ; "
                          "fiches : etudie d'avance toutes les equipes ; bilan : resultats ; bot : lance Telegram")
     ap.add_argument("championnat", nargs="?", default="", help=", ".join(reglages.CHAMPIONNATS.values()))
     ap.add_argument("equipes", nargs="*", help="pour « fiches » : seulement ces equipes")
@@ -36,10 +36,14 @@ def main():
         if args.action == "analyser":
             print(graphe.analyser(league))
             return
+        if args.action == "maj":
+            print(mise_a_jour.produire(league, lambda texte: print("...", texte, flush=True)))
+            return
         if args.action == "fiches":
-            faites, total, erreurs = fiches.preparer(league, lambda texte: print(texte, flush=True), args.equipes)
-            print(f"{reglages.CHAMPIONNATS[league]} : {faites}/{total} fiches a jour")
-            for e in erreurs:
+            collecte.run(league)
+            f = fiches.preparer(league, lambda texte: print(texte, flush=True), args.equipes)
+            print(f"{reglages.CHAMPIONNATS[league]} : {f['a_jour']}/{f['total']} fiches a jour")
+            for e in f["erreurs"]:
                 print("-", e)
             return
         errors = collecte.run(league)

@@ -17,11 +17,11 @@ from typing import Annotated, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
-from . import base, decisions, graphe, presentation, reglages
+from . import alertes, base, decisions, graphe, notes, presentation, reglages
 from .calcul import prediction
 from .collecte import collecte, source
 from .raisonnement import roles
-from .raisonnement.ia import LimiteForfait
+from .raisonnement.ia import ArretIA
 
 NOMBRE = 4          # matchs etudies par jour, au plus
 MARGE = 10          # minutes avant le coup d'envoi en dessous desquelles un match n'est plus choisi
@@ -41,11 +41,11 @@ def expert(role):
 
 def arbitre(etat: Etude):
     avis = "\n\n".join(f"# Avis : {r}\n{roles.ecrire(etat['avis'][r])}" for r in reglages.EXPERTS)
-    return graphe._consulter("arbitre", etat, f"# Dossier\n{graphe.complet(etat)}\n\n{avis}")
+    return graphe._consulter("arbitre", etat, f"# Dossier\n{graphe.complet(etat)}\n\n{avis}{notes.pour(reglages.EXPERTS)}")
 
 
 def decider(etat: Etude):
-    decisions.trancher(etat["id"], etat["avis"]["arbitre"])
+    decisions.trancher(etat["id"], etat["avis"]["arbitre"], etat["lecons"][1])
     return {}
 
 
@@ -75,7 +75,7 @@ class Journee(TypedDict, total=False):
     choisis: list                                  # identifiants retenus
     dossiers: list                                 # etudes restantes
     erreurs: Annotated[list, operator.add]
-    limite: str
+    arret: str
     reponse: str
 
 
@@ -89,7 +89,7 @@ def calculer(etat: Journee):
                 erreurs.append(f"{nom} : {n} match(s) déjà joué(s) non téléchargé(s)")
             rows = prediction.predict_today(ligue, etat["maintenant"])
     except Exception as e:           # un championnat en panne n'arrete pas les autres
-        erreurs.append(f"{nom} : calcul impossible ({type(e).__name__})")
+        erreurs.append(f"{nom} : calcul impossible. {alertes.expliquer(e)}")
     return {"a_calculer": reste, "lignes": rows, "erreurs": erreurs}
 
 
@@ -131,13 +131,13 @@ def preparer(etat: Journee):
 
 
 def etudier(etat: Journee):
-    """Le prochain match ; s'arrete des que le forfait est epuise."""
+    """Le prochain match ; s'arrete si le forfait est epuise ou Claude deconnecte."""
     d, *reste = etat["dossiers"]
     try:
-        graphe_experts().invoke({k: d[k] for k in ("id", "dossier", "equipes", "enquete")}
+        graphe_experts().invoke({k: d[k] for k in ("id", "dossier", "equipes", "lecons", "enquete")}
                                 | {"fiches": {}, "avis": decisions.avis(d["id"])})
-    except LimiteForfait as e:
-        return {"dossiers": [], "limite": str(e)}
+    except ArretIA as e:
+        return {"dossiers": [], "arret": str(e)}
     except Exception as e:           # ce match reste « non raisonne », les autres continuent
         return {"dossiers": reste, "erreurs": [f"{d['match']} : {e}"]}
     return {"dossiers": reste}
@@ -155,7 +155,7 @@ def repondre(etat: Journee):
     autres = [r for r in decisions.lignes([r["match_id"] for r in oui(etat["lignes"])])
               if r["match_id"] not in etat["choisis"] and decisions.finale(r) == "NON RAISONNE"]
     return {"reponse": presentation.meilleurs(rows, votes, len(etat["lignes"]), len(autres), etat["erreurs"],
-                                              etat.get("limite"), etat["maintenant"].tzinfo)}
+                                              etat.get("arret"), etat["maintenant"].tzinfo)}
 
 
 def construire():
@@ -186,7 +186,7 @@ def analyser(maintenant=None, suivi=None):
             if noeud == "calculer" and sortie["a_calculer"]:
                 dire(f"calcul de {reglages.CHAMPIONNATS[sortie['a_calculer'][0]]}…")
             elif noeud == "choisir":
-                dire(f"{len(sortie['choisis'])} match(s) retenu(s), je prépare les dossiers…")
+                dire(f"{len(sortie['choisis'])} match(s) retenu(s), je vérifie les leçons et je prépare les dossiers…")
             elif noeud in ("preparer", "etudier") and sortie["dossiers"]:
                 total = total or len(sortie["dossiers"])
                 dire(f"match {total - len(sortie['dossiers']) + 1} sur {total} : les 4 experts enquêtent sur "

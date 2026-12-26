@@ -76,7 +76,8 @@ CREATE TABLE IF NOT EXISTS predictions (
     home TEXT, away TEXT, proba REAL NOT NULL, reference REAL NOT NULL, attendu REAL,
     seuil REAL NOT NULL, decision TEXT NOT NULL, motif TEXT, enregistre_le TEXT NOT NULL,
     retire_le TEXT, raison_retrait TEXT,     -- OUI transforme en JE PASSE
-    alertes TEXT, avis TEXT, avis_raison TEXT, avis_le TEXT   -- avis : GARDER ou PASSER
+    alertes TEXT, avis TEXT, avis_raison TEXT, avis_le TEXT,  -- avis : GARDER ou PASSER
+    lecons INTEGER                           -- lecons lues avant la decision ; NULL = avant le fichier des lecons
 );
 """
 
@@ -86,6 +87,12 @@ def connect():
     con = sqlite3.connect(reglages.DATA / "corner.db", timeout=60)
     con.row_factory = sqlite3.Row
     con.executescript(SCHEMA)
+    if "lecons" not in [r["name"] for r in con.execute("PRAGMA table_info(predictions)")]:    # base d'avant les lecons
+        try:
+            con.execute("ALTER TABLE predictions ADD COLUMN lecons INTEGER")
+        except sqlite3.OperationalError as e:
+            if "duplicate column" not in str(e):      # ajoutee au meme moment par un autre fil
+                raise
     return con
 
 

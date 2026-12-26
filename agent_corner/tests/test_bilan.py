@@ -63,7 +63,7 @@ def test_ne_telecharge_que_les_championnats_utiles(ajouter, monkeypatch):
     ajouter("pas_fini", ligue=A, quand="2026-12-26T14:00:00Z")
     ajouter("fini", ligue=B, quand="2026-12-26T12:30:00Z")
     erreurs = bilan.actualiser(datetime(2026, 12, 26, 15, 0, tzinfo=timezone.utc))
-    assert appels == [B] and erreurs == ["Premier League : résultats indisponibles (OSError)"]
+    assert appels == [B] and erreurs == ["Premier League : résultats indisponibles. Erreur inattendue (OSError)."]
 
 
 @pytest.mark.parametrize("reussis, mot", [(38, "75 % : atteint"), (37, "pas atteint")])
@@ -73,7 +73,7 @@ def test_objectif_apres_50_oui(ajouter, reussis, mot):
     assert mot in bilan.texte(rows)
 
 
-REPONSE = "\n".join([f"{x}: texte" for x in autopsie.LIGNES] + ["verdict: PARTIEL | deux series rapides"])
+REPONSE = "\n".join([f"{x}: texte" for x in autopsie.LIGNES[:-1]] + ["signe: aucun", "verdict: PARTIEL | deux series rapides"])
 
 
 def test_autopsie_une_seule_fois_et_seulement_des_oui_rates(ajouter, monkeypatch):
@@ -88,7 +88,7 @@ def test_autopsie_une_seule_fois_et_seulement_des_oui_rates(ajouter, monkeypatch
         return {"ia": "ia", **verifier(REPONSE)}
     monkeypatch.setattr(bilan, "actualiser", lambda: [])
     monkeypatch.setattr(autopsie.dossier, "Dossier", lambda *a: None)
-    monkeypatch.setattr(autopsie, "demande", lambda lg, p, apres: p["match_id"])
+    monkeypatch.setattr(autopsie, "demande", lambda lg, p, apres: (p["match_id"], None))
     monkeypatch.setattr(autopsie.roles, "consulter", consulter)
     t = bilan.produire()
     assert appels == ["rate"] and "en partie prévisible : 1" in t and "Leçon : texte" in t
@@ -104,7 +104,8 @@ def test_autopsie_en_panne_le_bilan_reste_affiche(ajouter, monkeypatch):
     assert "OUI réussis : 0/1" in t and "autopsie impossible" in t and not autopsie.toutes()
 
 
-@pytest.mark.parametrize("texte", [REPONSE.replace("PARTIEL", "BOF"), REPONSE.split("\n", 1)[1], REPONSE + "\nautre: x"])
+@pytest.mark.parametrize("texte", [REPONSE.replace("PARTIEL", "BOF"), REPONSE.split("\n", 1)[1], REPONSE + "\nautre: x",
+                                   REPONSE.replace("signe: aucun", "signe: recoit: place=bas")])
 def test_autopsie_incomplete_refusee(texte):
     with pytest.raises(ValueError):
         autopsie.lire(texte)

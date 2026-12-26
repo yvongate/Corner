@@ -21,7 +21,7 @@ def heure(h):
 
 
 def final(decision="GARDER", faits=("DOSSIER | 12/17 | solide", "R1 | 7/8 | regulier", "DOSSIER | 5.4 | peu de tirs")):
-    return "\n".join(["lecture: texte", *(f"fait: {f}" for f in faits), "scenario: calme", "contre: une serie",
+    return "\n".join(["lecture: texte", *(f"fait: {f}" for f in faits), "scenario: calme", "lecons: aucune", "contre: une serie",
                       f"decision: {decision} | 74 | raison"])
 
 
@@ -79,6 +79,7 @@ def monde(tmp_path, monkeypatch):
     monkeypatch.setattr(meilleurs.prediction, "predict_today", lambda ligue, now: decisions.lignes(m.rows[ligue]))
     monkeypatch.setattr(meilleurs.graphe, "monter", lambda ligue, rows: ([
         {"id": r["match_id"], "match": r["home"], "dossier": f"dossier de {r['match_id']} : {DOSSIER}", "equipes": [{"nom": "h", "matchs": []}, {"nom": "a", "matchs": []}],
+         "lecons": ("LECONS de ce championnat", 2),
          "enquete": FausseEnquete()} for r in rows], []))
     monkeypatch.setattr(meilleurs.graphe.fiches, "obtenir", lambda e: {"sections": {"style": "s"}, "matchs": {}})
     m.analyser = lambda **k: meilleurs.analyser(MAINTENANT, **k)
@@ -155,6 +156,15 @@ def test_forfait_epuise_arret_propre_puis_reprise(monde):
     assert [decisions.finale(r) for r in decisions.lignes(["a2", "a3"])] == ["OUI", "OUI"]
 
 
+def test_claude_deconnecte_arret_propre(monde):
+    monde.ajouter(A, "a1", .80, h=1)
+    monde.ajouter(A, "a2", .79, h=2)
+    monde.prevu["expert_defense", "a1"] = module_ia.ConnexionPerdue("Not logged in")
+    texte = monde.analyser()
+    assert "Claude n'est plus connecté" in texte and "/login" in texte and "Not logged in" not in texte
+    assert "Limite" not in texte and "a2" not in etudies(monde)
+
+
 def test_une_panne_n_arrete_ni_les_championnats_ni_les_matchs(monde, monkeypatch):
     monde.ajouter(A, "a1", .80)
     monde.ajouter(B, "b1", .80, h=1)
@@ -167,7 +177,7 @@ def test_une_panne_n_arrete_ni_les_championnats_ni_les_matchs(monde, monkeypatch
         return 0
     monkeypatch.setattr(meilleurs.collecte, "run", run)
     texte = monde.analyser()
-    assert "Serie A : calcul impossible (OSError)" in texte and "b1 : panne" in texte
+    assert "Serie A : calcul impossible. Erreur inattendue (OSError)." in texte and "b1 : panne" in texte
     assert [decisions.finale(r) for r in decisions.lignes(["b1", "b2"])] == ["NON RAISONNE", "OUI"]
 
 
