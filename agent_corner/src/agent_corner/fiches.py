@@ -17,20 +17,24 @@ log = logging.getLogger(__name__)
 ECHECS_MAX = 3        # au-dela, la limite du forfait est sans doute atteinte : on arrete
 
 
-def derniere(e):
-    """La fiche la plus recente de cette saison : (nombre de matchs couverts, fiche) ou (0, None)."""
+def derniere(e, anciennes=False):
+    """La fiche la plus recente de cette saison : (nombre de matchs couverts, fiche) ou (0, None).
+
+    Une fiche d'un ancien format est a refaire ; `anciennes` l'accepte quand meme, pour relire le passe."""
     with closing(base.connect()) as con:
         gardees = {r["dernier_match"]: r["fiche"]
                    for r in con.execute("SELECT dernier_match, fiche FROM fiches WHERE team_id=?", (e["id"],))}
     for n in range(len(e["matchs"]), 0, -1):
-        if e["matchs"][n - 1]["id"] in gardees:
-            return n, json.loads(gardees[e["matchs"][n - 1]["id"]])
+        if texte := gardees.get(e["matchs"][n - 1]["id"]):
+            f = json.loads(texte)
+            if anciennes or f.get("format") == equipe.FORMAT:
+                return n, f
     return 0, None
 
 
 def enregistrer(e, f):
     with closing(base.connect()) as con:
-        con.execute("INSERT OR IGNORE INTO fiches (team_id, dernier_match, equipe, ia, fiche, le) VALUES (?,?,?,?,?,?)",
+        con.execute("INSERT OR REPLACE INTO fiches (team_id, dernier_match, equipe, ia, fiche, le) VALUES (?,?,?,?,?,?)",
                     (e["id"], e["matchs"][-1]["id"], e["nom"], f["ia"], json.dumps(f, ensure_ascii=False),
                      decisions.maintenant()))
         con.commit()
@@ -44,17 +48,21 @@ def obtenir(e):
     f = roles.consulter("specialiste", equipe.demande(e, n, ancienne), lambda reponse: equipe.lire(reponse, e, n))
     if ancienne:
         f["matchs"] = ancienne["matchs"] | f["matchs"]
+    f["format"] = equipe.FORMAT
     enregistrer(e, f)
     return f
 
 
-def preparer(championnat, dire=log.info):
-    """Met a jour les fiches de toutes les equipes d'un championnat : (nombre a jour, erreurs)."""
+def preparer(championnat, dire=log.info, seulement=()):
+    """Met a jour les fiches d'un championnat, ou des equipes `seulement` : (nombre a jour, total, erreurs)."""
     collecte.run(championnat)
     lg = League(championnat)
     season = lg.matches[-1]["season"]
     d = dossier.Dossier(lg, decisions.maintenant(), season)
     noms = {m[f"{s}_id"]: m[s] for m in lg.matches if m["season"] == season for s in ("home", "away")}
+    if inconnues := set(seulement) - set(noms.values()):
+        raise ValueError(f"Equipe inconnue : {', '.join(sorted(inconnues))}. Choix : {', '.join(sorted(noms.values()))}")
+    noms = {t: n for t, n in noms.items() if not seulement or n in seulement}
     todo, erreurs = [], []
     for team, nom in sorted(noms.items(), key=lambda x: x[1]):
         e = equipe.etudier(d, team, nom)

@@ -191,8 +191,9 @@ class League:
             if c["icon"] != "corner":
                 continue
             # Si les deux equipes sont citees, celle qui attaque l'est en premier.
+            # Les commentaires ecrivent parfois « Manchester United » pour « Manchester Utd ».
             at = [(pos, i) for i, name in enumerate((m["home"], m["away"]))
-                  if (pos := (c["text"] or "").find(name)) >= 0]
+                  for form in {name, name.replace(" Utd", " United")} if (pos := (c["text"] or "").find(form)) >= 0]
             out.append((c["minute"], min(at)[1] if at else None))
         return out
 

@@ -20,7 +20,7 @@ CHERCHER: semblables
 - **semblables** : les 15 matchs du championnat dont les deux équipes ressemblent le plus à celles d'aujourd'hui. Un indice fragile : ne fonde jamais ta décision dessus seul.
 
 EQUIPE est le nom exact d'une des deux équipes. Les filtres sont facultatifs et se combinent avec « | » :
-lieu=domicile ou exterieur ; genre=dominant, moyen ou domine (genre de l'adversaire) ; pause=mene, egalite ou est mene (score de cette équipe à la pause) ; total=haut (6 corners ou plus) ou bas (5 ou moins) ; derniers=8.
+lieu=domicile ou exterieur ; place=haut, milieu ou bas (place de l'adversaire au classement) ; genre=dominant, moyen ou domine (genre de l'adversaire) ; pause=mene, egalite ou est mene (score de cette équipe à la pause) ; total=haut (6 corners ou plus) ou bas (5 ou moins) ; derniers=8.
 
 Exemple : CHERCHER: chiffres | Leeds | lieu=exterieur | genre=dominant
 

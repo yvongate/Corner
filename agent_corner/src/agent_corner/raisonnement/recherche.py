@@ -16,7 +16,7 @@ SEMBLABLES = 15
 SERIE = 2                       # minutes entre deux corners d'une meme serie
 PAUSE = {1: "mene", 0: "egalite", -1: "est mene"}
 TRANCHES = (("0-15", 0, 15), ("16-30", 16, 30), ("31-pause", 31, 99))
-FILTRES = {"lieu": ("domicile", "exterieur"), "genre": ("dominant", "moyen", "domine"),
+FILTRES = {"lieu": ("domicile", "exterieur"), "place": ("haut", "milieu", "bas"), "genre": ("dominant", "moyen", "domine"),
            "pause": tuple(PAUSE.values()), "total": ("haut", "bas")}
 NOMBRE = re.compile(r"\d+(?:\.\d+)?(?:[/-]\d+(?:\.\d+)?)?")
 
@@ -55,7 +55,7 @@ class Enquete:
             for m in lg.before(self.d.cut, t, self.d.season):
                 j, x = int(m["away_id"] == t), textes[m["id"]]
                 pour, contre = (int(v) for v in x["corners"].split("-"))
-                out[t].append({**x, "m": m, "j": j, "adversaire": m[SIDES[1 - j]], "pour": pour, "contre": contre,
+                out[t].append({**x, "m": m, "j": j, "pour": pour, "contre": contre,
                                "total": "haut" if pour + contre >= 6 else "bas", "pause": PAUSE[lg.state(m, j, 999)]})
         return out
 
@@ -103,9 +103,8 @@ class Enquete:
 
     def liste(self, matchs):
         return "\n".join([self.resume(matchs)] + [
-            f"{x['date']} {x['lieu']} contre {x['adversaire']} ({x['genre']}) : {x['corners']}, a la pause elle {x['pause']}"
-            if x["pause"] != "egalite" else
-            f"{x['date']} {x['lieu']} contre {x['adversaire']} ({x['genre']}) : {x['corners']}, egalite a la pause"
+            f"{x['date']} {x['lieu']} contre {x['adversaire']} ({x['rang']}e, {x['place']} du classement, {x['genre']}) : "
+            f"{x['corners']}, " + ("egalite a la pause" if x["pause"] == "egalite" else f"a la pause elle {x['pause']}")
             for x in matchs])
 
     def moments(self, matchs):

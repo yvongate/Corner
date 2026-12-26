@@ -19,6 +19,7 @@ def main():
                          "etudies par les experts ; calcul : sans IA ; "
                          "fiches : etudie d'avance toutes les equipes ; bilan : resultats ; bot : lance Telegram")
     ap.add_argument("championnat", nargs="?", default="", help=", ".join(reglages.CHAMPIONNATS.values()))
+    ap.add_argument("equipes", nargs="*", help="pour « fiches » : seulement ces equipes")
     args = ap.parse_args()
     try:
         if args.action == "bot":
@@ -36,7 +37,7 @@ def main():
             print(graphe.analyser(league))
             return
         if args.action == "fiches":
-            faites, total, erreurs = fiches.preparer(league, lambda texte: print(texte, flush=True))
+            faites, total, erreurs = fiches.preparer(league, lambda texte: print(texte, flush=True), args.equipes)
             print(f"{reglages.CHAMPIONNATS[league]} : {faites}/{total} fiches a jour")
             for e in erreurs:
                 print("-", e)

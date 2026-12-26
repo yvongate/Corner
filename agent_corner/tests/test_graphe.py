@@ -11,7 +11,8 @@ PLUS_TARD = (datetime.now(timezone.utc) + timedelta(hours=1)).strftime("%Y-%m-%d
 
 
 def match_test(id, date, corners):
-    return {"id": id, "date": date, "corners": corners, "lieu": "domicile", "genre": "moyen", "texte": f"### {date} detail"}
+    return {"id": id, "date": date, "corners": corners, "lieu": "domicile", "genre": "moyen", "texte": f"### {date} detail",
+            "adversaire": "Z", "rang": 18, "place": "bas", "tot": False, "temps": [(12, True, "mene"), (41, False, "est menee")]}
 
 
 def equipe_test(match, cote):
@@ -186,3 +187,24 @@ def test_suivi_pendant_l_analyse(ia):
     vus = []
     graphe.analyser(LIGUE, suivi=vus.append)
     assert vus[0].startswith("calcul") and "2 match(s)" in vus[2] and vus[-1].startswith("1 match(s) étudié(s) sur 2")
+
+
+def test_fiche_rangee_selon_la_place_avec_les_chiffres_du_programme():
+    e = equipe_test("m1", 0)
+    e["matchs"] += [{**match_test("j2", "08-31", "1-0"), "place": "haut", "rang": 2, "adversaire": "Y", "temps": None}]
+    f = equipe.lire(fiche() + "\n08-31: 1-0 | NON | recit", e)
+    t = equipe.ecrire(e, f)
+    assert t.index("Contre le haut") < t.index("08-31 domicile contre Y (2e): 1-0 | NON | recit") < t.index("Contre le bas")
+    assert "contre le bas du classement (1 matchs): obtient 4.0, concede 3.0" in t and "Contre le milieu" not in t
+    assert "sur 1 matchs aux minutes connues: quand elle mene, 1 obtenus et 0 concedes" in t
+    assert "a partir de la 40e minute: 0 obtenus et 1 concedes, sur 2 corners" in t
+
+
+def test_fiche_d_un_ancien_format_refaite_mais_lisible_pour_le_passe(ia):
+    e = equipe_test("m1", 0)
+    vieille = {"ia": "x", "sections": {"style": "vieux"}, "matchs": {"08-24": ["4-3", "OUI", "cause"]}}
+    fiches.enregistrer(e, vieille)
+    assert fiches.derniere(e) == (0, None) and fiches.derniere(e, anciennes=True) == (1, vieille)
+    f = fiches.obtenir(e)
+    assert f["format"] == equipe.FORMAT and fiches.derniere(e) == (1, f) and len(ia.appels) == 1
+    assert "MISE A JOUR" not in ia.appels[0][2][1]["content"]

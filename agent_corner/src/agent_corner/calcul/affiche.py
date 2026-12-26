@@ -12,12 +12,18 @@ MINIMUM = 5             # matchs joues par chaque equipe avant de classer
 PLACES = ("haut", "milieu", "bas")
 
 
+def place(rang, equipes):
+    """haut, milieu ou bas du classement."""
+    n = round(PART * equipes)
+    return "haut" if rang <= n else "bas" if rang > equipes - n else "milieu"
+
+
 def profils(points, buts):
     """{equipe: (place, grosse attaque)} ; points : {equipe: [pts, diff, marques]}, buts : {equipe: [par match]}."""
     n = round(PART * len(points))
     rang = {t: k for k, t in enumerate(sorted(points, key=lambda t: points[t], reverse=True), 1)}
     fortes = set(sorted(buts, key=lambda t: -sum(buts[t]) / len(buts[t]))[:n])
-    return {t: ("haut" if r <= n else "bas" if r > len(rang) - n else "milieu", t in fortes) for t, r in rang.items()}
+    return {t: (place(r, len(rang)), t in fortes) for t, r in rang.items()}
 
 
 def nommer(domicile, exterieur):

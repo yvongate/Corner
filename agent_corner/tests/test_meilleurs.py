@@ -78,7 +78,7 @@ def monde(tmp_path, monkeypatch):
     monkeypatch.setattr(meilleurs.prediction, "today", lambda fixtures, now: fixtures)
     monkeypatch.setattr(meilleurs.prediction, "predict_today", lambda ligue, now: decisions.lignes(m.rows[ligue]))
     monkeypatch.setattr(meilleurs.graphe, "monter", lambda ligue, rows: ([
-        {"id": r["match_id"], "match": r["home"], "dossier": f"dossier de {r['match_id']} : {DOSSIER}", "equipes": [{"nom": "h"}, {"nom": "a"}],
+        {"id": r["match_id"], "match": r["home"], "dossier": f"dossier de {r['match_id']} : {DOSSIER}", "equipes": [{"nom": "h", "matchs": []}, {"nom": "a", "matchs": []}],
          "enquete": FausseEnquete()} for r in rows], []))
     monkeypatch.setattr(meilleurs.graphe.fiches, "obtenir", lambda e: {"sections": {"style": "s"}, "matchs": {}})
     m.analyser = lambda **k: meilleurs.analyser(MAINTENANT, **k)
@@ -235,7 +235,7 @@ def enquete():
     """Leeds : 4-3 a domicile en menant, 0-2 dehors en etant mene, 1-1 dehors a egalite."""
     e = recherche.Enquete(None, {"home": "Leeds", "home_id": "L", "away": "Fulham", "away_id": "F"}, DOSSIER)
     ligne = lambda date, corners, lieu, genre, pause: {
-        "date": date, "corners": corners, "lieu": lieu, "genre": genre, "pause": pause, "adversaire": "Y", "texte": f"### {date} tirs 9-4",
+        "date": date, "corners": corners, "lieu": lieu, "genre": genre, "pause": pause, "adversaire": "Y", "rang": 18, "place": "bas" if lieu == "domicile" else "haut", "texte": f"### {date} tirs 9-4",
         "pour": int(corners[0]), "contre": int(corners[2]), "total": "haut" if int(corners[0]) + int(corners[2]) > 5 else "bas"}
     e.__dict__["matchs"] = {"L": [ligne("08-24", "4-3", "domicile", "moyen", "mene"), ligne("09-01", "0-2", "exterieur", "dominant", "est mene"),
                                   ligne("09-14", "1-1", "exterieur", "dominant", "egalite")], "F": []}
@@ -246,6 +246,7 @@ def enquete():
     ("matchs | Leeds", "3 match(s) : obtient 1.7, concede 2.0, total 3.7, 5 ou moins 2/3"),
     ("Matchs | leeds | lieu=extérieur | pause=est mené", "1 match(s) : obtient 0.0"),
     ("matchs | Leeds | derniers=2 | total=haut", "1 match(s) : obtient 4.0"),
+    ("matchs | Leeds | place=bas", "contre Y (18e, bas du classement, moyen) : 4-3, a la pause elle mene"),
     ("recit | Leeds | 09-01", "### 09-01 tirs 9-4"),
     ("recit | Leeds | 10-10", "aucun match"),
     ("recit | Leeds", "demande impossible : recit"),

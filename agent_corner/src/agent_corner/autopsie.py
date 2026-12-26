@@ -43,9 +43,10 @@ def demande(lg, p, apres):
     absents = [[(a["player_id"], a["player"], a["reason"], a["unsure"]) for a in lg.absents[m["id"], s]] for s in SIDES]
     out = ["# AVANT LE MATCH\n" + avant.match(m, p, absents)]
     for s in SIDES:
-        _, fiche = fiches.derniere(equipe.etudier(avant, m[f"{s}_id"], m[s]))
+        e = equipe.etudier(avant, m[f"{s}_id"], m[s])
+        _, fiche = fiches.derniere(e, anciennes=True)
         if fiche:
-            out.append(equipe.ecrire(m[s], fiche))
+            out.append(equipe.ecrire(e, fiche))
     for role, a in decisions.avis(m["id"]).items():
         out.append(f"## Avis : {role}\n{roles.ecrire(a)}")
     joue = next(x for x in equipe.etudier(apres, m["home_id"], m["home"])["matchs"] if x["id"] == m["id"])

@@ -6,10 +6,14 @@ import re
 
 import numpy as np
 
+from ..calcul import affiche
 from ..calcul.analyse import SIDES
 from ..collecte.source import FIRST
 
-SECTIONS = ["style", "domicile", "exterieur", "obtient", "concede", "score", "adversaires", "evolution", "retenir"]
+SECTIONS = ["style", "domicile", "exterieur", "obtient", "concede", "score", "adversaires", "classement", "evolution", "retenir"]
+FORMAT = 2              # 2 : matchs racontes et ranges selon la place de l'adversaire
+SCORES = {1: "mene", 0: "est a egalite", -1: "est menee"}
+FIN = 40                # minute a partir de laquelle on parle de fin de mi-temps
 REPETE = ("OUI", "PARTIEL", "NON")
 STATS = (("possession", "Ball possession"), ("xG", "Expected goals (xG)"), ("tirs", "Total shots"),
          ("cadres", "Shots on target"), ("contres", "Blocked shots"), ("dans la surface", "Shots inside the box"),
@@ -28,10 +32,16 @@ def etudier(d, team, nom):
         date, corners = st["date"][5:], f"{me['observed']}-{opp['observed']}"
         e, f = (d.r["expected"][d.pos[d.row[m["id"], s]]] for s in (j, 1 - j))
         genre = d.kind.get(opp["id"], "?")
+        # En debut de saison le classement ne veut rien dire : on prend alors la place actuelle.
+        tot = len(lg.before(m["start_time"], opp["id"], d.season)) < affiche.MINIMUM
+        rang = d.ranks[opp["id"]] if tot else opp["rank"]
+        place = affiche.place(rang, len(d.ranks))
+        temps = [(t, s == j, SCORES[lg.state(m, j, t)]) for t, s in lg.corners(m)] if lg.corners_ok(m) else None
+        dire = lambda pour: ", ".join(f"{t}' ({score})" for t, elle, score in temps if elle == pour) or "aucun"
         stats = m["stats"].get(FIRST, {})
         texte = "\n".join([
-            f"### {date} | {('domicile', 'exterieur')[j]} contre {opp['name']} (rang {opp['rank'] or '-'}, "
-            f"{genre}) | corners {corners} (prevu {e:.1f}-{f:.1f}) | "
+            f"### {date} | {('domicile', 'exterieur')[j]} contre {opp['name']} ({rang}e, {place} du "
+            f"classement{', place actuelle car debut de saison' if tot else ''} ; {genre}) | corners {corners} (prevu {e:.1f}-{f:.1f}) | "
             f"pression {me['pressure']:+.1f}/{opp['pressure']:+.1f}",
             f"systeme {me['formation']} contre {opp['formation']}"
             + (" (inhabituel)" if me["new_system"] else "")
@@ -40,10 +50,13 @@ def etudier(d, team, nom):
                                   for court, long in STATS if long in stats),
             "buts: " + (", ".join(f"{g}' {(h, a)[j]}-{(h, a)[1 - j]}" for g, h, a in st["goals"]) or "aucun")
             + "".join(f" | ROUGE {g}' {'pour elle' if SIDES[j] == s else 'adverse'}" for g, s in st["red_cards"]),
+            f"minutes des corners: obtenus {dire(True)} ; concedes {dire(False)}" if temps is not None
+            else "minutes des corners: inconnues",
             *(f"{c['minute_text'] or ''} {'[CORNER] ' if c['icon'] == 'corner' else ''}{c['text']}"
               for c in lg.comments[m["id"]] if c["text"] and c["icon"] not in INUTILES)])
         matchs.append({"id": m["id"], "date": date, "corners": corners, "lieu": ("domicile", "exterieur")[j],
-                       "genre": genre, "texte": texte})
+                       "genre": genre, "texte": texte, "adversaire": opp["name"], "rang": rang, "place": place,
+                       "tot": tot, "temps": temps})
     return {"id": team, "nom": nom, "matchs": matchs}
 
 
@@ -56,14 +69,28 @@ def chiffres(e):
     groupes = [("saison", e["matchs"]), ("5 derniers", e["matchs"][-5:])]
     groupes += [(v, [m for m in e["matchs"] if m["lieu"] == v]) for v in ("domicile", "exterieur")]
     groupes += [(f"face a {v}", [m for m in e["matchs"] if m["genre"] == v]) for v in ("dominant", "moyen", "domine")]
-    return "\n".join(ligne(nom, ms) for nom, ms in groupes if ms)
+    groupes += [(f"contre le {v} du classement", [m for m in e["matchs"] if m["place"] == v]) for v in affiche.PLACES]
+    return "\n".join([ligne(nom, ms) for nom, ms in groupes if ms] + selon_le_score(e["matchs"]))
+
+
+def selon_le_score(matchs):
+    """Corners obtenus et concedes quand elle mene, est a egalite ou est menee, puis en fin de mi-temps."""
+    connus = [m["temps"] for m in matchs if m["temps"] is not None]
+    if not connus:
+        return ["minutes des corners inconnues"]
+    tous = [c for temps in connus for c in temps]
+    compte = lambda garder: tuple(sum(garder(c) and c[1] == pour for c in tous) for pour in (True, False))
+    out = [f"corners selon le score, sur {len(connus)} matchs aux minutes connues: " + " ; ".join(
+        "quand elle {}, {} obtenus et {} concedes".format(s, *compte(lambda c: c[2] == s)) for s in SCORES.values())]
+    fin = compte(lambda c: c[0] >= FIN)
+    return out + [f"a partir de la {FIN}e minute: {fin[0]} obtenus et {fin[1]} concedes, sur {len(tous)} corners"]
 
 
 def demande(e, connus=0, fiche=None):
     """Ce que lit le specialiste : toute la saison, ou sa fiche et les matchs joues depuis."""
     out = [f"# {e['nom']} : {len(e['matchs'])} matchs joues cette saison", "## Chiffres calcules\n" + chiffres(e)]
     if fiche:
-        out += ["## MISE A JOUR : ta fiche actuelle\n" + ecrire(e["nom"], fiche), "## Nouveaux matchs"]
+        out += ["## MISE A JOUR : ta fiche actuelle\n" + ecrire(e, fiche), "## Nouveaux matchs"]
     else:
         out.append("## Matchs, du plus ancien au plus recent")
     return "\n\n".join(out + [m["texte"] for m in e["matchs"][connus:]])
@@ -99,8 +126,17 @@ def lire(texte, e, connus=0):
     return {"sections": sections, "matchs": vus}
 
 
-def ecrire(nom, fiche):
-    """La fiche en texte, ajoutee au dossier du match."""
-    return "\n".join([f"  == FICHE {nom}"] + [f"   {k}: {v}" for k, v in fiche["sections"].items()]
-                     + ["   match par match (corners | le total peut-il se repeter ? | cause)"]
-                     + [f"   {date}: {' | '.join(v)}" for date, v in fiche["matchs"].items()])
+def ecrire(e, fiche):
+    """La fiche en texte, ajoutee au dossier du match. Les chiffres et le classement viennent du programme."""
+    out = [f"  == FICHE {e['nom']}"] + [f"   {k}: {v}" for k, v in fiche["sections"].items()]
+    connus = [m for m in e["matchs"] if m["date"] in fiche["matchs"]]
+    out += ["   -- chiffres calcules par le programme"] + [f"   {x}" for x in chiffres({**e, "matchs": connus}).splitlines()]
+    out.append("   -- match par match, selon la place de l'adversaire ce jour-la "
+               "(corners obtenus-concedes | le total peut-il se repeter ? | recit)")
+    for v in affiche.PLACES:
+        groupe = [m for m in connus if m["place"] == v]
+        if groupe:
+            out.append(f"   Contre le {v} du classement:")
+        out += [f"   {m['date']} {m['lieu']} contre {m['adversaire']} ({m['rang']}e{', place actuelle' if m['tot'] else ''}): "
+                + " | ".join(fiche["matchs"][m["date"]]) for m in groupe]
+    return "\n".join(out)

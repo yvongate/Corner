@@ -38,7 +38,7 @@ def specialiste(cote):
 
 def complet(etat):
     """Le dossier du match, suivi des deux fiches."""
-    return "\n".join([etat["dossier"]] + [equipe.ecrire(e["nom"], etat["fiches"][i]) for i, e in enumerate(etat["equipes"])])
+    return "\n".join([etat["dossier"]] + [equipe.ecrire(e, etat["fiches"][i]) for i, e in enumerate(etat["equipes"])])
 
 
 def _consulter(role, etat, texte, enquete=None):

@@ -25,7 +25,7 @@ flowchart LR
 ```
 
 - **Calcul :** probabilité tirée de la saison en cours et de la précédente. Il retient environ un match sur trois.
-- **Spécialiste :** une IA étudie toutes les 1res mi-temps de la saison d'une équipe et garde une fiche, complétée après chaque nouveau match.
+- **Spécialiste :** une IA étudie toutes les 1res mi-temps de la saison d'une équipe et garde une fiche, complétée après chaque nouveau match. Chaque match y est raconté et rangé selon la place de l'adversaire (haut, milieu ou bas du classement). Les moyennes, les places et les corners selon le score sont calculés par le programme, pas par l'IA.
 - **Analyste et contradicteur :** deux IA étudient le match séparément. Un juge tranche si elles ne sont pas d'accord.
 - **OUI** demande l'accord du calcul **et** du raisonnement. Une panne ne donne jamais un OUI.
 - Chaque décision est enregistrée avant le coup d'envoi et n'est jamais refaite.
@@ -87,6 +87,7 @@ Avec le Python du projet (`.venv\Scripts\python` sous Windows) :
 | `python -m agent_corner analyser "Serie A"` | Analyse complète des matchs du jour |
 | `python -m agent_corner tous` | Les 4 meilleurs matchs du jour, étudiés par les experts |
 | `python -m agent_corner fiches "Serie A"` | Prépare ou met à jour les fiches de toutes les équipes |
+| `python -m agent_corner fiches "Premier League" Chelsea Arsenal` | Seulement les équipes nommées |
 | `python -m agent_corner bilan` | Résultats réels et autopsies |
 | `python -m agent_corner calcul "Serie A"` | Calcul seul, sans IA |
 
