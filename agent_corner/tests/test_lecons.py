@@ -12,7 +12,7 @@ import pytest
 from agent_corner import autopsie, base, bilan, bot, decisions, fiches, graphe, lecons, meilleurs, mise_a_jour, notes, reglages
 from agent_corner.calcul import signes
 from agent_corner.calcul.analyse import League
-from agent_corner.raisonnement import roles
+from agent_corner.raisonnement import roles, scenarios
 from agent_corner.raisonnement.ia import LimiteForfait
 
 A, B = "italy/serie-a", "england/premier-league"
@@ -212,7 +212,7 @@ def test_un_match_vraiment_analyse_n_est_pas_repris_du_rejeu(ligues):
 @pytest.fixture
 def lectures(ligues, monkeypatch):
     """Ce que lit chaque role, avec le vrai montage des dossiers (graphe.monter) ; fiches et fixtures inventees."""
-    vus = {}
+    vus, par_match = {}, []
 
     class IA:
         def __init__(self, nom, reflexion=None):
@@ -222,20 +222,19 @@ def lectures(ligues, monkeypatch):
             vus[self.role] = messages
             if self.role == "autopsie":
                 return "\n".join([f"{x}: {messages[1]['content']}" for x in autopsie.LIGNES[:-1]] + ["signe: aucun", "verdict: PARTIEL | r"])
-            if self.role in reglages.EXPERTS and len(messages) == 2:
-                return "CHERCHER: semblables"
-            faits = ["fait: R1 | 15 | x"] * 3 if self.role in reglages.EXPERTS else []
+            if self.role in reglages.SCENARIOS:
+                par_match.append((self.role, messages))
+                return "\n".join(f"{x}: " + ("20 | 2 | 2 | faits" if x in scenarios.TYPES else "aucun") for x in scenarios.LIGNES)
             passe = "PASSER" if self.role == "contradicteur" else "GARDER"           # force l'appel du juge
-            return "\n".join(faits + [f"{e}: texte" for e in roles.ETAPES[self.role][:-1]] + [f"decision: {passe} | 74 | raison"])
+            return "\n".join([f"{e}: texte" for e in roles.ETAPES[self.role][:-1]] + [f"decision: {passe} | 74 | raison"])
     monkeypatch.setattr(roles, "IA", IA)
     monkeypatch.setattr(reglages, "ia", lambda role: f"faux:{role}")
     monkeypatch.setattr(reglages, "mode", lambda: "profond")
     monkeypatch.setattr(fiches, "obtenir", lambda e: {"sections": {"style": f"fiche de {e['nom']}"}, "matchs": {}})
     monkeypatch.setattr(graphe.equipe, "ecrire", lambda e, f: f"  == FICHE {e['nom']}")
     monkeypatch.setattr(graphe.dossier, "missing", lambda _: [[], []])
-    monkeypatch.setattr(graphe.dossier.Dossier, "match", lambda self, m, p, absents: f"dossier {m['home']} - {m['away']}")
+    monkeypatch.setattr(graphe.dossier.Dossier, "match", lambda self, m, p, absents, calcul=True: f"dossier {m['home']} - {m['away']} | {'avec' if calcul else 'sans'} calcul")
     monkeypatch.setattr(graphe.equipe, "etudier", lambda d, t, nom: {"id": t, "nom": nom, "matchs": []})
-    monkeypatch.setattr(graphe.recherche.Enquete, "repondre", lambda self, q: "les 15 matchs")
     plus_tard = (datetime.now(timezone.utc) + timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
     monkeypatch.setattr(graphe.source, "fixtures", lambda ligue: [
         {"id": f"futur-{ligue}", "start_time": plus_tard, "home": {"id": f"{x}e9", "name": f"{x}e9"}, "away": {"id": f"{x}e0", "name": f"{x}e0"}}
@@ -253,12 +252,13 @@ def lectures(ligues, monkeypatch):
     monkeypatch.setattr(autopsie, "demande", lambda lg, p, apres: (f"consigne rattrapee de {p['match_id']}", None))
     rate("a80", A, lecon="consigne italienne")
     rate("b81", B, lecon="consigne anglaise")
+    vus["tous"] = par_match
     return vus
 
 
 def test_bouton_championnat_chaque_ia_lit_les_lecons(lectures):
     texte = graphe.analyser(A)
-    assert set(lectures) == {"analyste", "contradicteur", "juge"} and "📓 Leçons lues : 2" in texte
+    assert not lectures.pop("tous") and set(lectures) == {"analyste", "contradicteur", "juge"} and "📓 Leçons lues : 2" in texte
     for role, messages in lectures.items():
         assert "consigne italienne" in messages[1]["content"] and "consigne anglaise" in messages[1]["content"], role
         assert "« LECONS »" in messages[0]["content"] and "\nlecons: " in messages[0]["content"], role
@@ -266,17 +266,16 @@ def test_bouton_championnat_chaque_ia_lit_les_lecons(lectures):
     assert "lecons" in decisions.avis(f"futur-{A}")["analyste"]["etapes"]
 
 
-def test_bouton_tous_les_championnats_chaque_ia_lit_toutes_les_lecons(lectures, monkeypatch):
-    par_match = {}
-    vrai = roles.enqueter
-    monkeypatch.setattr(roles, "enqueter", lambda role, texte, e: par_match.setdefault((role, "be9" in texte), texte) and vrai(role, texte, e))
+def test_bouton_tous_les_championnats_chaque_ia_lit_toutes_les_lecons(lectures):
     texte = meilleurs.analyser()
-    assert texte.count("📓 Leçons lues : 2") == 2 and set(lectures) == {*reglages.EXPERTS, "arbitre"} and len(par_match) == 8
-    for (role, anglais), lu in par_match.items():
-        ailleurs = "consigne italienne" if anglais else "consigne anglaise"
+    par_match = lectures.pop("tous")
+    assert texte.count("📓 Leçons lues : 2") == 2 and set(lectures) == set(reglages.SCENARIOS) and len(par_match) == 4
+    for role, (systeme, demande) in par_match:
+        lu = demande["content"]
+        ailleurs = "consigne italienne" if "be9" in lu else "consigne anglaise"
         assert "consigne anglaise" in lu and "consigne italienne" in lu, role
         assert lu.count("[leçon de ") == 1 and lu.index("[leçon de ") < lu.index(ailleurs), role
-    assert all("« LECONS »" in m[0]["content"] and "\nlecons: " in m[0]["content"] for m in lectures.values())
+        assert "sans calcul" in lu and "SITUATIONS" in lu and "« LECONS »" in systeme["content"] and "\nlecons: " in systeme["content"], role
 
 
 def test_donnees_manquantes_annoncees_aux_ia(ligues):
@@ -304,15 +303,20 @@ def test_chiffres_defavorables_comptes_par_le_programme():
     assert graphe.dossier.Dossier.defavorables(d, m).endswith(": aucun")
 
 
-@pytest.mark.parametrize("role", reglages.EXPERTS)
-def test_les_experts_ne_sont_pas_pousses_a_garder(role):
-    assert "meilleurs du jour" not in roles.CONSIGNES[role]
+@pytest.mark.parametrize("nom, attendues", [*roles.ETAPES.items(), ("scenarios", scenarios.LIGNES)])
+def test_les_consignes_demandent_chaque_ligne(nom, attendues):
+    lignes = [x.split(":")[0] for x in roles.CONSIGNES[nom].splitlines() if x.split(":")[0] in attendues]
+    assert lignes == attendues and f"ces {len(lignes)} lignes" in roles.CONSIGNES[nom]
 
 
-@pytest.mark.parametrize("role", [r for r in roles.ETAPES if r not in reglages.EXPERTS])
-def test_les_consignes_demandent_chaque_ligne(role):
-    lignes = [x.split(":")[0] for x in roles.CONSIGNES[role].splitlines() if x.split(":")[0] in roles.ETAPES[role]]
-    assert lignes == roles.ETAPES[role] and f"ces {len(lignes)} lignes" in roles.CONSIGNES[role]
+def test_les_scenarios_ne_savent_rien_du_calcul(ligues):
+    """Sans quoi les IA repeteraient son avis au lieu de donner le leur."""
+    lg = League(A)
+    d, p = graphe.dossier.Dossier(lg, "2027", lg.matches[-1]["season"]), {"proba": .7345, "reference": .7, "attendu": 4.321}
+    avec, sans = (d.match(demain("a", 9, 0), p, [[], []], calcul) for calcul in (True, False))
+    assert "calcul 73.5 % (habituel 70.0 %" in avec and "4.321" in avec and avec.split("\n", 1)[1] == sans.split("\n", 1)[1]
+    assert "calcul" not in sans and "4.321" not in sans and "frequence habituelle du championnat 70.0 %" in sans
+    assert not any("e calcul " in roles.CONSIGNES[n] for n in ("scenarios", "dossier")) and "le calcul" in roles.CONSIGNES["calcul"]
 
 
 @pytest.mark.parametrize("role", roles.CONSIGNES)

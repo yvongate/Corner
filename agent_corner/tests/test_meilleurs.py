@@ -1,4 +1,4 @@
-"""Tous les championnats : choix des 2 meilleurs, enquete des experts, controle des faits. Ni reseau ni IA."""
+"""Tous les championnats : choix des 2 meilleurs, scenarios des deux IA, addition du danger. Ni reseau ni IA."""
 import json
 import subprocess
 from contextlib import closing
@@ -9,7 +9,7 @@ import pytest
 
 from agent_corner import base, decisions, meilleurs, reglages
 from agent_corner.raisonnement import ia as module_ia
-from agent_corner.raisonnement import recherche, roles
+from agent_corner.raisonnement import roles, scenarios
 
 A, B = "italy/serie-a", "england/premier-league"
 MAINTENANT = datetime.now(timezone.utc)
@@ -20,22 +20,15 @@ def heure(h):
     return (MAINTENANT + timedelta(hours=h)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def final(decision="GARDER", absents="aucun", faits=("DOSSIER | 12/17 | solide", "R1 | 7/8 | regulier", "DOSSIER | 5.4 | peu de tirs")):
-    return "\n".join(["lecture: texte", *(f"fait: {f}" for f in faits), "scenario: calme", f"absents: {absents}", "lecons: aucune", "contre: une serie",
-                      f"decision: {decision} | 74 | raison"])
+def avis(absents="aucun", defavorables="aucun", bascule="deux series de corners", **deroulements):
+    """Une reponse complete ; sans deroulement donne, un match calme : 21 % de danger."""
+    dits = deroulements or {"equilibre": (100, 2, 2)}
+    lignes = {"absents": absents, "lecons": "aucune", "defavorables": defavorables,
+              **{t: "{} | {} | {} | faits".format(*dits.get(t, (0, 0, 0))) for t in scenarios.TYPES}, "bascule": bascule}
+    return "\n".join(f"{k}: {v}" for k, v in lignes.items())
 
 
-ARBITRE = "\n".join([f"{e}: texte" for e in roles.ETAPES["arbitre"][:-1]] + ["decision: {} | 72 | raison arbitre"])
-
-
-class FausseEnquete:
-    texte = DOSSIER
-
-    def repondre(self, question):
-        return "5 ou moins 7/8"
-
-    def exact(self, source, valeur, reponses):
-        return recherche.contient(DOSSIER if source == "DOSSIER" else reponses.get(source, ""), valeur)
+DANGEREUX = avis(ouvert=(100, 4, 4), bascule="un siege de V")          # 81 % de danger
 
 
 @pytest.fixture
@@ -54,12 +47,7 @@ def monde(tmp_path, monkeypatch):
         def demander(self, messages):
             match = messages[1]["content"].split("dossier de ")[1].split()[0]
             m.appels.append((self.role, match, messages))
-            if self.role == "arbitre":
-                r = m.prevu.get((self.role, match), ARBITRE.format("GARDER"))
-            elif len(messages) == 2:
-                r = "CHERCHER: semblables"
-            else:
-                r = m.prevu.get((self.role, match), final())
+            r = m.prevu.get((self.role, match), avis())
             if isinstance(r, Exception):
                 raise r
             return r
@@ -77,10 +65,9 @@ def monde(tmp_path, monkeypatch):
     monkeypatch.setattr(meilleurs.collecte, "run", lambda ligue: 0)
     monkeypatch.setattr(meilleurs.prediction, "today", lambda fixtures, now: fixtures)
     monkeypatch.setattr(meilleurs.prediction, "predict_today", lambda ligue, now: decisions.lignes(m.rows[ligue]))
-    monkeypatch.setattr(meilleurs.graphe, "monter", lambda ligue, rows: ([
+    monkeypatch.setattr(meilleurs.graphe, "monter", lambda ligue, rows, calcul: ([
         {"id": r["match_id"], "match": r["home"], "dossier": f"dossier de {r['match_id']} : {DOSSIER}", "equipes": [{"nom": "h", "matchs": []}, {"nom": "a", "matchs": []}],
-         "lecons": ("LECONS de ce championnat", 2),
-         "enquete": FausseEnquete()} for r in rows], []))
+         "lecons": ("LECONS de ce championnat", 2), "habituel": 1 - r["reference"]} for r in rows], []))
     monkeypatch.setattr(meilleurs.graphe.fiches, "obtenir", lambda e: {"sections": {"style": "s"}, "matchs": {}})
     m.analyser = lambda **k: meilleurs.analyser(MAINTENANT, **k)
     return m
@@ -101,16 +88,16 @@ def test_les_2_plus_au_dessus_de_leur_championnat(monde):
     texte = monde.analyser(suivi=vus.append)
     assert etudies(monde) == ["b1", "a1"]                                   # le plus proche d'abord
     assert "7 match(s) à venir calculé(s), 2 retenu(s)" in texte and "4 autre(s) OUI" in texte
-    assert "(Premier League, calcul 73 %)" in texte and "Experts : 4 pour, 0 contre" in texte and "raison arbitre" in texte
+    assert "(Premier League, calcul 73 %)" in texte and "21 % (36 % d'habitude)" in texte and "100 % : match équilibré, environ 4 corners" in texte
     assert any("match 1 sur 2" in v and "b1" in v for v in vus) and any("match 2 sur 2" in v and "a1" in v for v in vus)
 
 
 def test_redemander_ne_refait_rien_et_ne_remplace_pas_un_refus(monde):
     for n in range(6):
         monde.ajouter(A, f"a{n}", .80 - n / 100)
-    monde.prevu["arbitre", "a0"] = ARBITRE.format("PASSER")
+    monde.prevu["scenarios_1", "a0"] = monde.prevu["scenarios_2", "a0"] = DANGEREUX
     premier = monde.analyser()
-    assert premier.count("raison arbitre") == 2 and "⛔ JE PASSE" in premier
+    assert premier.count("Danger d'avoir 6 corners ou plus") == 2 and "⛔ JE PASSE" in premier and "✅ OUI" in premier
     monde.appels.clear()
     assert monde.analyser() == premier and not monde.appels
 
@@ -125,28 +112,33 @@ def test_un_match_deja_decide_prend_une_place_sans_appel(monde):
     monde.ajouter(A, "a1", .80)
     decisions.trancher("a1", {"decision": "GARDER", "raison": "deja decide"})
     texte = monde.analyser()
-    assert not monde.appels and "deja decide" in texte and "Experts" not in texte
+    assert not monde.appels and "deja decide" in texte and "À surveiller" not in texte
 
 
-def test_experts_et_arbitre_toujours_en_extra(monde, monkeypatch):
+def test_scenarios_toujours_en_extra(monde, monkeypatch):
     monkeypatch.setenv("REFLEXION", "low")
     monde.ajouter(A, "a1", .80)
     monde.analyser()
-    assert set(monde.niveaux) == {*reglages.EXPERTS, "arbitre"} and set(monde.niveaux.values()) == {"xhigh"}
+    assert set(monde.niveaux) == set(reglages.SCENARIOS) and set(monde.niveaux.values()) == {"xhigh"}
     assert reglages.reflexion("analyste") == "low"
 
 
-def test_experts_separes_puis_arbitre_qui_lit_les_quatre(monde):
+def test_une_ia_inquiete_suffit_si_le_danger_moyen_depasse_l_habitude(monde):
+    """81 % et 21 % : 51 % de danger, contre 30 % d'habitude. Le danger montre est celui de l'IA inquiete."""
     monde.ajouter(A, "a1", .80)
-    monde.prevu["expert_danger", "a1"] = final("PASSER")
+    monde.prevu["scenarios_2", "a1"] = DANGEREUX
     texte = monde.analyser()
-    assert "Experts : 3 pour, 1 contre" in texte and "✅ OUI" in texte
-    for role, _, messages in monde.appels:
-        contenu = messages[1]["content"]
-        if role == "arbitre":
-            assert all(f"# Avis : {r}" in contenu for r in reglages.EXPERTS) and "decision: PASSER" in contenu
-        else:
-            assert "Avis" not in contenu and "documentaliste" in messages[0]["content"]
+    assert "⛔ JE PASSE" in texte and "51 % (30 % d'habitude)" in texte and "À surveiller : un siege de V" in texte
+    assert {r: a["decision"] for r, a in decisions.avis("a1").items()} == {"scenarios_1": "GARDER", "scenarios_2": "PASSER"}
+
+
+def test_les_deux_ia_travaillent_separement_et_sans_le_calcul(monde):
+    monde.ajouter(A, "a1", .80)
+    monde.analyser()
+    assert len(monde.appels) == 2
+    for _, _, messages in monde.appels:
+        assert "Avis" not in messages[1]["content"] and "LECONS" in messages[1]["content"]
+        assert "## Le calcul" not in messages[0]["content"] and "Lire le dossier" in messages[0]["content"]
 
 
 def test_forfait_epuise_arret_propre_puis_reprise(monde, monkeypatch):
@@ -154,7 +146,7 @@ def test_forfait_epuise_arret_propre_puis_reprise(monde, monkeypatch):
     monde.ajouter(A, "a1", .80, h=1)
     monde.ajouter(A, "a2", .79, h=2)
     monde.ajouter(A, "a3", .78, h=3)
-    monde.prevu["expert_defense", "a2"] = module_ia.LimiteForfait("hit your limit, resets 5pm")
+    monde.prevu["scenarios_2", "a2"] = module_ia.LimiteForfait("hit your limit, resets 5pm")
     texte = monde.analyser()
     assert "Limite de ton forfait" in texte and "resets 5pm" in texte and "a3" not in etudies(monde)
     assert [decisions.finale(r) for r in decisions.lignes(["a1", "a2", "a3"])] == ["OUI", "NON RAISONNE", "NON RAISONNE"]
@@ -166,7 +158,7 @@ def test_forfait_epuise_arret_propre_puis_reprise(monde, monkeypatch):
 def test_claude_deconnecte_arret_propre(monde):
     monde.ajouter(A, "a1", .80, h=1)
     monde.ajouter(A, "a2", .79, h=2)
-    monde.prevu["expert_defense", "a1"] = module_ia.ConnexionPerdue("Not logged in")
+    monde.prevu["scenarios_2", "a1"] = module_ia.ConnexionPerdue("Not logged in")
     texte = monde.analyser()
     assert "Claude n'est plus connecté" in texte and "/login" in texte and "Not logged in" not in texte
     assert "Limite" not in texte and "a2" not in etudies(monde)
@@ -176,7 +168,7 @@ def test_une_panne_n_arrete_ni_les_championnats_ni_les_matchs(monde, monkeypatch
     monde.ajouter(A, "a1", .80)
     monde.ajouter(B, "b1", .80, h=1)
     monde.ajouter(B, "b2", .79, h=3)
-    monde.prevu["arbitre", "b1"] = RuntimeError("panne")
+    monde.prevu["scenarios_1", "b1"] = RuntimeError("panne")
 
     def run(ligue):
         if ligue == A:
@@ -198,111 +190,77 @@ def test_aucun_match_aujourdhui(monde):
     assert "Aucun match à venir" in monde.analyser() and not monde.appels
 
 
-# ---- un expert --------------------------------------------------------------
-
-def enqueter(monkeypatch, *reponses, texte=DOSSIER):
-    recus, reste = [], list(reponses)
-
-    class Appel:
-        nom = "faux:x"
-
-        def __init__(self, *a):
-            pass
-
-        def demander(self, messages):
-            recus.append(messages[-1]["content"])
-            return reste.pop(0)
-    monkeypatch.setattr(roles, "IA", Appel)
-    return roles.enqueter("expert_attaque", texte, FausseEnquete()), recus
-
-
-def test_deux_tours_de_questions_puis_avis(monkeypatch):
-    q = "CHERCHER: semblables"
-    a, recus = enqueter(monkeypatch, f"{q}\n{q}", q, final(faits=("R3 | 7/8 | x",) * 3))
-    assert "## R2" in recus[1] and "dernières questions" in recus[1] and "## R3" in recus[2] and "maintenant" in recus[2]
-    assert a["decision"] == "GARDER" and a["etapes"]["questions"].count("semblables") == 3
-
-
-def test_sans_question_ou_avec_une_question_de_trop_la_reponse_est_refusee(monkeypatch):
-    q = "CHERCHER: semblables"
-    a, recus = enqueter(monkeypatch, final(), q, q, q, final())
-    assert "pose d'abord" in recus[1] and "plus de question" in recus[4] and a["decision"] == "GARDER"
-
-
-def test_un_fait_faux_est_retire_et_signale(monkeypatch):
-    a, _ = enqueter(monkeypatch, "CHERCHER: semblables", final(faits=("R1 | 7/8 | vrai", "DOSSIER | 13/17 | faux", "DOSSIER | 5.4 | vrai")))
-    assert a["etapes"]["faits retires"] == "1" and "13/17" not in roles.ecrire(a)
-
-
-def test_trop_de_faits_faux_l_avis_est_refait(monkeypatch):
-    a, recus = enqueter(monkeypatch, "CHERCHER: semblables", final(faits=("DOSSIER | 13/17 | faux",) * 3), final())
-    assert "absents de leur source" in recus[2] and "faits retires" not in a["etapes"]
-
+# ---- les scenarios ------------------------------------------------------------
 
 ABSENTS = ("equipe: x | titulaires habituels annonces absents: Lopez A. [LATERAL, Injury, incertain], Joao Sousa [milieu, Cards]\n"
            "equipe: y | titulaires habituels annonces absents: aucun\n")
+DEFAVORABLES = "CHIFFRES DEFAVORABLES (matchs a 5 corners ou moins ; championnat 70 %): D1 X a domicile 2/6 | D2 Y sur la saison 7/15"
 
 
-def test_un_expert_doit_parler_de_chaque_absent(monkeypatch):
-    a, recus = enqueter(monkeypatch, "CHERCHER: semblables", final(), final(absents="Lopez manque, moins de centres"),
-                        final(absents="Lopez et Sousa manquent"), texte=ABSENTS + DOSSIER)
-    assert "il manque : Lopez A., Joao Sousa)" in recus[2] and "il manque : Joao Sousa)" in recus[3]
-    assert a["etapes"]["absents"] == "Lopez et Sousa manquent"
+def consulter(monkeypatch, role, texte, verifier, *reponses):
+    recus, reste = [], list(reponses)
+    monkeypatch.setattr(roles, "IA", lambda *a: SimpleNamespace(
+        nom="faux", demander=lambda messages: recus.append(messages[-1]["content"]) or reste.pop(0)))
+    return roles.consulter(role, texte, verifier), recus
 
 
-@pytest.mark.parametrize("role", ["analyste", "contradicteur", "juge", "arbitre"])
+def test_le_danger_est_la_somme_des_deroulements():
+    # Un seul deroulement : la loi de Poisson dit 38,4 % de 6 corners ou plus pour 5 attendus, 21,5 % pour 4.
+    assert 1 - scenarios.lire(avis(ouvert=(100, 3, 2)), "", .3)["proba"] == pytest.approx(.384, abs=.001)
+    a = scenarios.lire(avis(ouvert=(50, "3,0", 2), ferme=("50 %", 2, 2)), "", .3)
+    assert 1 - a["proba"] == pytest.approx((.384 + .2149) / 2, abs=.001)
+    assert a["decision"] == "GARDER" and scenarios.lire(avis(ouvert=(100, 3, 2)), "", .3)["decision"] == "PASSER"
+
+
+@pytest.mark.parametrize("faux, erreur", [
+    (avis(ouvert=(90, 3, 2)), "la somme des chances fait 90"), (avis(ouvert=(100, 30, 2)), "nombre impossible"),
+    (avis(ouvert=(100, "beaucoup", 2)), "attendu chance"), (avis().replace("ferme: 0 | 0 | 0 | faits", "ferme: 0 | 0 | 0"), "ferme : attendu"),
+    (avis().replace("bascule: ", "autre: "), "ligne invalide"), (avis().rsplit("\n", 1)[0], "manquantes : bascule")])
+def test_une_reponse_mal_ecrite_est_refusee(faux, erreur):
+    with pytest.raises(ValueError, match=erreur):
+        scenarios.lire(faux, "", .3)
+
+
+def test_les_deux_ia_reunies():
+    a, b = (scenarios.lire(x, "", .3) for x in (avis(ouvert=(20, 3, 3), equilibre=(80, 2, 2)), avis(ouvert=(60, 4, 3), equilibre=(40, 2, 1))))
+    assert scenarios.moyenne([a, b], ["H", "V"]) == [("match équilibré", 60, pytest.approx(11 / 3)), ("les deux équipes poussent", 40, 6.75)]
+    fin = scenarios.conclure([a, b], .3)
+    assert fin["decision"] == "PASSER" and "(30 % d'habitude)" in fin["raison"]
+    assert scenarios.montrer([a, b], ["H", "V"])[0] == "60 % : match équilibré, environ 3,7 corners"
+    siege = scenarios.lire(avis(**{"siege visiteur": (70, 1, 3), "siege domicile": (30, 3, 1)}), "", .3)
+    assert scenarios.montrer([siege], ["H", "V"])[:2] == ["70 % : V pousse, environ 4 corners", "30 % : H pousse, environ 4 corners"]
+
+
+def test_les_scenarios_parlent_de_chaque_absent_et_de_chaque_chiffre(monkeypatch):
+    texte = ABSENTS + DEFAVORABLES
+    a, recus = consulter(monkeypatch, "scenarios_1", texte, lambda r: scenarios.lire(r, texte, .3), avis(absents="Lopez manque", defavorables="D1 non"),
+                         avis(absents="Lopez et Sousa manquent", defavorables="D1 non ; D2 oui"))
+    assert "il manque : Joao Sousa, D2)" in recus[1] and a["etapes"]["absents"] == "Lopez et Sousa manquent"
+
+
+@pytest.mark.parametrize("role", ["analyste", "contradicteur", "juge"])
 def test_celui_qui_tranche_repond_a_chaque_chiffre_defavorable(monkeypatch, role):
     def reponse(defavorables):
         dit = {"absents": "Lopez, Sousa", "defavorables": defavorables}
         return "\n".join([f"{e}: {dit.get(e, 'texte')}" for e in roles.ETAPES[role][:-1]] + ["decision: GARDER | 72 | r"])
-    recus, reste = [], [reponse("D1 sans cause"), reponse("D1 sans cause ; D2 autre lieu")]
-    monkeypatch.setattr(roles, "IA", lambda *a: SimpleNamespace(
-        nom="faux", demander=lambda messages: recus.append(messages[-1]["content"]) or reste.pop(0)))
-    texte = ABSENTS + "CHIFFRES DEFAVORABLES (matchs a 5 corners ou moins ; championnat 70 %): D1 X a domicile 2/6 | D2 Y sur la saison 7/15"
-    assert roles.consulter(role, texte)["etapes"]["defavorables"].endswith("autre lieu")
-    assert "il manque : D2)" in recus[1] and not reste
+    a, recus = consulter(monkeypatch, role, ABSENTS + DEFAVORABLES, None, reponse("D1 sans cause"), reponse("D1 sans cause ; D2 autre lieu"))
+    assert a["etapes"]["defavorables"].endswith("autre lieu") and "il manque : D2)" in recus[1] and len(recus) == 2
 
 
-# ---- le documentaliste ----------------------------------------------------------
-
-@pytest.mark.parametrize("valeur, vrai", [("7/8", True), ("7/8 à 5 ou moins", True), ("1,9", True), ("71 %", False), ("71.2 %", True),
-                                          ("17/8", False), ("7/80", False), ("1.95", False), ("beaucoup", False), ("9", False)])
-def test_un_nombre_doit_etre_ecrit_tel_quel(valeur, vrai):
-    assert recherche.contient("calcul 71.2 %, 5 ou moins 7/8, obtient 1.9", valeur) == vrai
-
-
-@pytest.fixture
-def enquete():
-    """Leeds : 4-3 a domicile en menant, 0-2 dehors en etant mene, 1-1 dehors a egalite."""
-    e = recherche.Enquete(None, {"home": "Leeds", "home_id": "L", "away": "Fulham", "away_id": "F"}, DOSSIER)
-    ligne = lambda date, corners, lieu, genre, pause: {
-        "date": date, "corners": corners, "lieu": lieu, "genre": genre, "pause": pause, "adversaire": "Y", "rang": 18, "place": "bas" if lieu == "domicile" else "haut", "texte": f"### {date} tirs 9-4",
-        "pour": int(corners[0]), "contre": int(corners[2]), "total": "haut" if int(corners[0]) + int(corners[2]) > 5 else "bas"}
-    e.__dict__["matchs"] = {"L": [ligne("08-24", "4-3", "domicile", "moyen", "mene"), ligne("09-01", "0-2", "exterieur", "dominant", "est mene"),
-                                  ligne("09-14", "1-1", "exterieur", "dominant", "egalite")], "F": []}
-    return e
-
-
-@pytest.mark.parametrize("question, attendu", [
-    ("matchs | Leeds", "3 match(s) : obtient 1.7, concede 2.0, total 3.7, 5 ou moins 2/3"),
-    ("Matchs | leeds | lieu=extérieur | pause=est mené", "1 match(s) : obtient 0.0"),
-    ("matchs | Leeds | derniers=2 | total=haut", "1 match(s) : obtient 4.0"),
-    ("matchs | Leeds | place=bas", "contre Y (18e, bas du classement, moyen) : 4-3, a la pause elle mene"),
-    ("recit | Leeds | 09-01", "### 09-01 tirs 9-4"),
-    ("recit | Leeds | 10-10", "aucun match"),
-    ("recit | Leeds", "demande impossible : recit"),
-    ("matchs | Arsenal", "demande impossible : equipe"),
-    ("matchs | Leeds | meteo=pluie", "demande impossible : filtre inconnu"),
-    ("cotes | Leeds", "demande impossible : type inconnu")])
-def test_questions(enquete, question, attendu):
-    assert attendu in enquete.repondre(question)
-
-
-@pytest.mark.parametrize("source, valeur, vrai", [
-    ("Leeds 08-24", "4-3", True), ("Leeds 08-24", "3-4", False), ("Leeds 08-24", "tirs 9-4", True), ("Leeds 08-24", "9-4", True), ("Leeds 08-24", "5-2", False), ("Leeds 12-25", "4-3", False),
-    ("Fulham 08-24", "4-3", False), ("DOSSIER", "12/17", True), ("R1", "7/8", True), ("R2", "7/8", False), ("FICHE", "12/17", False)])
-def test_controle_des_faits(enquete, source, valeur, vrai):
-    assert enquete.exact(source, valeur, {"R1": "5 ou moins 7/8"}) == vrai
+def test_situations_comptees_avant_le_match():
+    """a assiege, b est assiegee, match ouvert ou ferme : comptes par equipe, avec les corners vus par elle."""
+    def joue(id, h, v, pression, corners, buts=()):
+        return {"id": id, "start_time": f"2026-10-{id}T15:00", "home_id": h, "away_id": v, "ck1_home": corners[0], "ck1_away": corners[1],
+                "season": "s", "pression": pression, "buts": buts}
+    tous = [joue("01", "a", "b", (1, -1), (5, 1), [(9, 1, 0)]), joue("02", "b", "a", (-.5, .9), (0, 4)), joue("03", "a", "c", (.4, .4), (4, 3), [(30, 0, 1)]),
+            joue("04", "c", "b", (-.6, -.3), (1, 1)), joue("05", "c", "a", (.5, 0), (2, 2))]
+    lg = SimpleNamespace(block=lambda m, i, cles: m["pression"][i], goals=lambda m: m["buts"],
+                         before=lambda cut, t=None, season=None: [x for x in tous if x["start_time"] < cut and t in (None, x["home_id"], x["away_id"])])
+    texte = scenarios.situations(SimpleNamespace(lg=lg, cut="2026-10-05", season="s"), {"home": "A", "home_id": "a", "away": "D", "away_id": "d"})
+    assert "championnat, 2 saisons, 4 matchs" in texte and "equilibre" not in texte and "10-05" not in texte
+    assert "siege domicile : 25 % des matchs, corners 5.0 pour l'equipe qui recoit et 1.0 pour le visiteur, 6 ou plus dans 100 %" in texte
+    assert "0-0 a la pause 0 % (2 matchs), but dans les 15 premieres minutes 100 % (1 matchs), but plus tard 100 % (1 matchs)" in texte
+    assert "elle assiege 2 fois (10-01 D 5-1, 10-02 E 4-0) ; ouvert 1 fois (10-03 D 4-3)" in texte and "D, cette saison" in texte and "aucun match" in texte
 
 
 # ---- le forfait -------------------------------------------------------------------

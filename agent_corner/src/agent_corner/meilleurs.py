@@ -1,4 +1,4 @@
-"""Tous les championnats d'un coup : les meilleurs OUI du calcul, etudies par quatre experts.
+"""Tous les championnats d'un coup : les meilleurs OUI du calcul, etudies par scenarios.
 
     calculer (un championnat a la fois) -> choisir -> preparer -> etudier (un match a la fois) -> repondre
 
@@ -6,8 +6,9 @@ Chaque championnat garde son propre calcul ; seul l'ecart a sa moyenne sert a co
 Les matchs sont etudies l'un apres l'autre, le plus proche d'abord : si le forfait s'epuise,
 le premier est complet au lieu d'avoir deux etudes a moitie faites.
 
-L'etude s'inspire de STORM (Stanford) : plusieurs points de vue questionnent une base, creusent,
-puis un arbitre tranche. Ici la base est celle du projet, et le programme controle les faits cites.
+Deux IA imaginent chacune de leur cote les 1res mi-temps possibles, sans voir le calcul ; le programme
+additionne leur danger (raisonnement/scenarios.py). Teste a l'aveugle sur 14 matchs : cela explique le
+match, mais ne repere pas mieux les echecs que le calcul seul.
 """
 import operator
 from collections import defaultdict
@@ -17,10 +18,10 @@ from typing import Annotated, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
-from . import alertes, base, decisions, graphe, notes, presentation, reglages
+from . import alertes, base, decisions, graphe, presentation, reglages
 from .calcul import prediction
 from .collecte import collecte, source
-from .raisonnement import roles
+from .raisonnement import scenarios
 from .raisonnement.ia import ArretIA
 
 NOMBRE = 2          # matchs etudies par jour, au plus. Sur deux saisons, le 3e et le 4e choix du jour ne
@@ -28,41 +29,36 @@ NOMBRE = 2          # matchs etudies par jour, au plus. Sur deux saisons, le 3e 
 MARGE = 10          # minutes avant le coup d'envoi en dessous desquelles un match n'est plus choisi
 
 
-# ---- etude d'un match : quatre experts, puis l'arbitre -------------------------
+# ---- etude d'un match : deux IA, chacune ses scenarios --------------------------
 
 class Etude(graphe.Etude):
-    enquete: object
+    habituel: float                                # part des matchs du championnat a 6 corners ou plus
 
 
-def expert(role):
+def imaginer(role):
     def noeud(etat: Etude):
-        return graphe._consulter(role, etat, graphe.complet(etat), etat["enquete"])
+        texte = graphe.complet(etat)
+        return graphe._consulter(role, etat, texte, lambda reponse: scenarios.lire(reponse, texte, etat["habituel"]))
     return noeud
 
 
-def arbitre(etat: Etude):
-    avis = "\n\n".join(f"# Avis : {r}\n{roles.ecrire(etat['avis'][r])}" for r in reglages.EXPERTS)
-    return graphe._consulter("arbitre", etat, f"# Dossier\n{graphe.complet(etat)}\n\n{avis}{notes.pour(reglages.EXPERTS)}")
-
-
 def decider(etat: Etude):
-    decisions.trancher(etat["id"], etat["avis"]["arbitre"], etat["lecons"][1])
+    a = scenarios.conclure([etat["avis"][r] for r in reglages.SCENARIOS], etat["habituel"])
+    decisions.trancher(etat["id"], a, etat["lecons"][1])
     return {}
 
 
-def graphe_experts():
+def graphe_scenarios():
     g = StateGraph(Etude)
     specialistes = ["fiche_domicile", "fiche_exterieur"]
     for cote, nom in enumerate(specialistes):
         g.add_node(nom, graphe.specialiste(cote))
         g.add_edge(START, nom)
-    for role in reglages.EXPERTS:
-        g.add_node(role, expert(role))
+    for role in reglages.SCENARIOS:
+        g.add_node(role, imaginer(role))
         g.add_edge(specialistes, role)
-    g.add_node("arbitre", arbitre)
     g.add_node("decider", decider)
-    g.add_edge(reglages.EXPERTS, "arbitre")
-    g.add_edge("arbitre", "decider")
+    g.add_edge(reglages.SCENARIOS, "decider")
     g.add_edge("decider", END)
     return g.compile()
 
@@ -122,7 +118,7 @@ def preparer(etat: Journee):
         ligues[r["league"]].append(r)
     for ligue, rows in ligues.items():
         try:
-            d, e = graphe.monter(ligue, rows)
+            d, e = graphe.monter(ligue, rows, calcul=False)
         except Exception as x:
             d, e = [], [f"{reglages.CHAMPIONNATS[ligue]} : dossiers impossibles ({type(x).__name__})"]
         dossiers += d
@@ -135,8 +131,8 @@ def etudier(etat: Journee):
     """Le prochain match ; s'arrete si le forfait est epuise ou Claude deconnecte."""
     d, *reste = etat["dossiers"]
     try:
-        graphe_experts().invoke({k: d[k] for k in ("id", "dossier", "equipes", "lecons", "enquete")}
-                                | {"fiches": {}, "avis": decisions.avis(d["id"])})
+        graphe_scenarios().invoke({k: d[k] for k in ("id", "dossier", "equipes", "lecons", "habituel")}
+                                  | {"fiches": {}, "avis": decisions.avis(d["id"])})
     except ArretIA as e:
         return {"dossiers": [], "arret": str(e)}
     except Exception as e:           # ce match reste « non raisonne », les autres continuent
@@ -144,18 +140,18 @@ def etudier(etat: Journee):
     return {"dossiers": reste}
 
 
-def voter(match_id):
-    """(pour, contre) parmi les experts qui ont donne leur avis."""
-    v = [a["decision"] for r, a in decisions.avis(match_id).items() if r in reglages.EXPERTS]
-    return v.count("GARDER"), v.count("PASSER")
+def details(r):
+    """Les scenarios d'un match decide, ou rien s'il a ete etudie autrement."""
+    a = decisions.avis(r["match_id"])
+    lus = [a[role] for role in reglages.SCENARIOS if role in a]
+    return scenarios.montrer(lus, [r["home"], r["away"]]) if len(lus) == len(reglages.SCENARIOS) else []
 
 
 def repondre(etat: Journee):
     rows = decisions.lignes(etat["choisis"])
-    votes = {r["match_id"]: v for r in rows if any(v := voter(r["match_id"]))}
     autres = [r for r in decisions.lignes([r["match_id"] for r in oui(etat["lignes"])])
               if r["match_id"] not in etat["choisis"] and decisions.finale(r) == "NON RAISONNE"]
-    return {"reponse": presentation.meilleurs(rows, votes, len(etat["lignes"]), len(autres), etat["erreurs"],
+    return {"reponse": presentation.meilleurs(rows, {r["match_id"]: details(r) for r in rows}, len(etat["lignes"]), len(autres), etat["erreurs"],
                                               etat.get("arret"), etat["maintenant"].tzinfo)}
 
 
@@ -190,5 +186,5 @@ def analyser(maintenant=None, suivi=None):
                 dire(f"{len(sortie['choisis'])} match(s) retenu(s), je vérifie les leçons et je prépare les dossiers…")
             elif noeud in ("preparer", "etudier") and sortie["dossiers"]:
                 total = total or len(sortie["dossiers"])
-                dire(f"match {total - len(sortie['dossiers']) + 1} sur {total} : les 4 experts enquêtent sur "
-                     f"{sortie['dossiers'][0]['match']}. Cela prend plusieurs minutes…")
+                dire(f"match {total - len(sortie['dossiers']) + 1} sur {total} : 2 IA imaginent les scénarios de "
+                     f"{sortie['dossiers'][0]['match']}. Cela peut prendre quelques minutes…")

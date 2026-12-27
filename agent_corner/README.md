@@ -47,7 +47,7 @@ Une liste d'échecs peut rendre une IA trop méfiante. D'où ces règles :
 - La malchance est notée, sans consigne.
 - Des matchs passés, refaits à l'aveugle avec les seules données d'avant ce jour-là, complètent les leçons. Ils portent la mention « rejeu de la saison » et ne comptent jamais dans le bilan.
 
-Le bilan sépare les OUI décidés avec et sans leçons. Le juge et l'arbitre lisent aussi les notes des IA, à partir de 20 matchs terminés.
+Le bilan sépare les OUI décidés avec et sans leçons. Le juge lit aussi les notes des IA, à partir de 20 matchs terminés.
 
 Le bouton **🔄 Mettre à jour** prépare un championnat avant l'analyse : résultats, OUI ratés, puis fiches en retard ou manquantes. Compte environ 11 minutes pour 20 fiches. S'il s'arrête en route, relance-le : il reprend où il en était.
 
@@ -55,25 +55,24 @@ Ce bouton fait gagner du temps, mais l'oublier ne fausse rien. Chaque analyse v�
 
 ## Tous les championnats
 
-Le bouton **🌍 Tous les championnats** calcule les quatre championnats, chacun avec ses seuls matchs. Il garde au plus **2 OUI** du calcul, ceux qui dépassent le plus la moyenne de leur championnat, puis les fait étudier plus profondément.
+Le bouton **🌍 Tous les championnats** calcule les quatre championnats, chacun avec ses seuls matchs. Il garde au plus **2 OUI** du calcul, ceux qui dépassent le plus la moyenne de leur championnat, puis fait imaginer leurs scénarios par deux IA.
 
 ```mermaid
 flowchart LR
     A[Calcul des 4 championnats] --> B[2 meilleurs matchs au plus]
-    B --> E1[Expert attaque]
-    B --> E2[Expert défense]
-    B --> E3[Expert contexte]
-    B --> E4[Contradicteur]
-    E1 & E2 & E3 & E4 <-->|questions| D[(Base Flashscore)]
-    E1 & E2 & E3 & E4 --> V[Contrôle des chiffres] --> J[Arbitre] --> R[OUI ou JE PASSE]
+    B --> S1[Scénarios de l'IA 1]
+    B --> S2[Scénarios de l'IA 2]
+    S1 & S2 --> D[Le programme additionne le danger] --> R[OUI ou JE PASSE]
 ```
 
-- La méthode s'inspire de [STORM](https://storm-project.stanford.edu/research/storm/) (Stanford) : plusieurs points de vue posent des questions, creusent, puis tout est réuni. Ici, les réponses viennent de la base du projet, pas d'internet.
-- Chaque expert a deux tours de questions. Le programme répond, sans IA (`raisonnement/recherche.py`).
-- Un fait dont le chiffre n'est pas dans la source citée est retiré avant l'arbitrage.
+- Chaque IA travaille de son côté, **sans voir le calcul**. Elle donne une chance et des corners à cinq déroulements de la 1re mi-temps : match fermé, match équilibré, l'équipe qui reçoit pousse, le visiteur pousse, les deux poussent.
+- Elle part de ce qui est vraiment arrivé dans le championnat et aux deux équipes, compté par le programme (`raisonnement/scenarios.py`).
+- **Danger** = chance d'avoir 6 corners ou plus, en moyenne sur les deux IA. S'il dépasse celui d'un match ordinaire du championnat, c'est JE PASSE.
+- La réponse montre chaque scénario, sa chance et le danger à surveiller.
+- Ces scénarios servent à **comprendre** le match, pas à gagner plus souvent. Testés à l'aveugle sur 14 matchs passés, ils n'ont refusé aucun des 7 ratés et ont refusé 1 des 7 réussis. Les quatre experts qu'ils remplacent n'avaient pas fait mieux, pour plus d'appels.
 - 2 matchs par jour au plus, et parfois aucun. Un match refusé n'est pas remplacé.
 - Pourquoi 2 ? Sur deux saisons rejouées avec le calcul seul, les deux premiers choix du jour ont réussi à 80 % (184/231). Le 3e et le 4e ont fait 69 %, comme un match pris au hasard. C'est un indice, pas une preuve.
-- Le bilan compte ces matchs à part. Rien ne prouve encore que cette étude réussit mieux que l'autre.
+- Le bilan compte ces matchs à part.
 
 ## Installer
 
@@ -113,7 +112,7 @@ Avec le Python du projet (`.venv\Scripts\python` sous Windows) :
 |---|---|
 | `python -m agent_corner bot` | Lance le bot Telegram |
 | `python -m agent_corner analyser "Serie A"` | Analyse complète des matchs du jour |
-| `python -m agent_corner tous` | Les 2 meilleurs matchs du jour au plus, étudiés par les experts |
+| `python -m agent_corner tous` | Les 2 meilleurs matchs du jour au plus, étudiés par scénarios |
 | `python -m agent_corner fiches "Serie A"` | Prépare ou met à jour les fiches de toutes les équipes |
 | `python -m agent_corner fiches "Premier League" Chelsea Arsenal` | Seulement les équipes nommées |
 | `python -m agent_corner maj "Serie A"` | Résultats, leçons et fiches en retard (bouton 🔄) |

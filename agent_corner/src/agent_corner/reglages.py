@@ -20,14 +20,11 @@ ROLES = {
     "contradicteur": "abonnement:claude-sonnet-5-6",
     "juge": "abonnement:claude-opus-5-6",
     "autopsie": "abonnement:claude-opus-5-6",
-    # Bouton « Tous les championnats » : quatre experts, puis un arbitre.
-    "expert_attaque": "abonnement:claude-opus-5-6",
-    "expert_defense": "abonnement:claude-opus-5-6",
-    "expert_contexte": "abonnement:claude-sonnet-5-6",
-    "expert_danger": "abonnement:claude-sonnet-5-6",
-    "arbitre": "abonnement:claude-opus-5-6",
+    # Bouton « Tous les championnats » : deux IA imaginent les scenarios du match.
+    "scenarios_1": "abonnement:claude-opus-5-6",
+    "scenarios_2": "abonnement:claude-sonnet-5-6",
 }
-EXPERTS = [r for r in ROLES if r.startswith("expert_")]
+SCENARIOS = ["scenarios_1", "scenarios_2"]
 
 
 def lire(nom, defaut=None):
@@ -54,8 +51,8 @@ def mode():
 
 
 def reflexion(role=None):
-    """Niveau de reflexion des IA de l'abonnement. Experts et arbitre : toujours Extra."""
-    if role in (*EXPERTS, "arbitre"):
+    """Niveau de reflexion des IA de l'abonnement. Scenarios : toujours Extra."""
+    if role in SCENARIOS:
         return "xhigh"
     r = lire("REFLEXION", "xhigh")
     if r not in ("low", "medium", "high", "xhigh", "max"):

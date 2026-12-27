@@ -17,7 +17,7 @@ from .calcul import prediction
 from .calcul.analyse import League
 from .collecte import collecte, source
 from .presentation import REPRISE, message
-from .raisonnement import dossier, equipe, recherche, roles
+from .raisonnement import dossier, equipe, roles, scenarios
 from .raisonnement.ia import ArretIA
 
 
@@ -44,10 +44,10 @@ def complet(etat):
     return "\n".join(filter(None, [etat["dossier"], *fiches_ecrites, etat["lecons"][0]]))
 
 
-def _consulter(role, etat, texte, enquete=None):
+def _consulter(role, etat, texte, verifier=None):
     if role in etat["avis"]:                 # deja enregistre lors d'une demande interrompue
         return {}
-    a = roles.enqueter(role, texte, enquete) if enquete else roles.consulter(role, texte)
+    a = roles.consulter(role, texte, verifier)
     decisions.enregistrer_avis(etat["id"], a)
     return {"avis": {role: a}}
 
@@ -133,8 +133,10 @@ def preparer(etat: Demande):
     return {"dossiers": dossiers, "erreurs": erreurs}
 
 
-def monter(championnat, todo):
+def monter(championnat, todo, calcul=True):
     """Ce que les IA liront sur ces matchs d'un championnat : (dossiers, erreurs).
+
+    Sans `calcul`, sa probabilite est cachee et les situations deja vues sont ajoutees, pour les scenarios.
 
     Les OUI rates pas encore etudies le sont d'abord. Une panne a cette etape n'arrete pas l'analyse."""
     erreurs = []
@@ -160,8 +162,8 @@ def monter(championnat, todo):
                  "home": f["home"]["name"], "home_id": f["home"]["id"],
                  "away": f["away"]["name"], "away_id": f["away"]["id"]}
             absents = dossier.missing(f["id"])
-            texte = d.match(m, r, absents)
-            out.append({"id": f["id"], "match": nom, "dossier": texte, "enquete": recherche.Enquete(d, m, texte),
+            texte = d.match(m, r, absents, calcul) + ("" if calcul else "\n" + scenarios.situations(d, m))
+            out.append({"id": f["id"], "match": nom, "dossier": texte, "habituel": 1 - r["reference"],
                         "lecons": memoire.pour(m, [[a[0] for a in cote] for cote in absents]),
                         "equipes": [equipe.etudier(d, m[f"{s}_id"], m[s]) for s in ("home", "away")]})
         except Exception as e:       # un dossier impossible n'arrete pas les autres

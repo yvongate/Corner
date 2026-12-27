@@ -111,8 +111,9 @@ def test_autopsie_incomplete_refusee(texte):
         autopsie.lire(texte)
 
 
-def test_les_matchs_des_experts_sont_comptes_a_part(ajouter):
+def test_les_matchs_de_tous_les_championnats_sont_comptes_a_part(ajouter):
     ajouter("expert", (3, 2), roles={"arbitre": "GARDER"})
+    ajouter("scenario", (1, 2), roles={"scenarios_1": "GARDER", "scenarios_2": "GARDER"})
     ajouter("classique", (4, 2), roles={"analyste": "GARDER", "contradicteur": "GARDER"})
     t = bilan.texte(bilan.lire())
-    assert "OUI réussis : 1/2" in t and "4 experts : 1/1" in t and "par championnat : 0/1" in t
+    assert "OUI réussis : 2/3" in t and "par scénarios : 1/1" in t and "4 experts (ancienne méthode) : 1/1" in t and "par championnat : 0/1" in t

@@ -160,8 +160,8 @@ class Dossier:
                            + (f", dont {sans} sans aucun commentaire" if sans else ""))
         return [f"   DONNEES MANQUANTES: {' | '.join(out)}"] if out else []
 
-    def match(self, m, p, absents):
-        """`p` : prediction du calcul ; `absents` : [domicile, exterieur], voir `missing`."""
+    def match(self, m, p, absents, calcul=True):
+        """`p` : prediction du calcul, cachee sans `calcul` ; `absents` : [domicile, exterieur], voir `missing`."""
         exp, lg = self.expect(m["home_id"], m["away_id"]), self.lg
         ids = [self.book.index[m[f"{s}_id"]] for s in SIDES]
         adapt = [self.book.adapt(self.r, ids[i], ids[1 - i], c)[0] for i in (0, 1) for c in (False, True)]
@@ -169,9 +169,10 @@ class Dossier:
         h2h = [f"{x['start_time'][:10]} {x['home']} {x['ck1_home']}-{x['ck1_away']}" for x in lg.before(self.cut)
                if {x["home_id"], x["away_id"]} == pair]
         short = ("centres", "tirs", "touches surface", "passes dernier tiers")
-        out = [f"{m['home']} - {m['away']} ({m['start_time'][:10]}) | calcul {100 * p['proba']:.1f} % "
-               f"(habituel {100 * p['reference']:.1f} %, ecart {100 * (p['proba'] - p['reference']):+.1f} points), "
-               f"total attendu {p['attendu']}",
+        out = [f"{m['home']} - {m['away']} ({m['start_time'][:10]}) | " + (
+                   f"calcul {100 * p['proba']:.1f} % (habituel {100 * p['reference']:.1f} %, "
+                   f"ecart {100 * (p['proba'] - p['reference']):+.1f} points), total attendu {p['attendu']}" if calcul
+                   else f"frequence habituelle du championnat {100 * p['reference']:.1f} %"),
                self.team(m, 0, absents[0]), self.team(m, 1, absents[1]), "  == scenario prevu (moyenne du championnat)"]
         for i in (0, 1):
             out.append(f"   {m[SIDES[i]]}: corners {exp[i][0]:.1f} ({self.mean[i][0]:.1f}), " + ", ".join(

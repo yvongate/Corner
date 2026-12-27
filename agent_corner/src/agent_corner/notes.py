@@ -9,15 +9,14 @@ from contextlib import closing
 from . import base, reglages
 
 LIMITE = 5
-ASSEZ = 20              # matchs termines avant de montrer ses notes au juge ou a l'arbitre
+ASSEZ = 20              # matchs termines avant de montrer ses notes au juge
 ECART = 0.10            # entre la confiance annoncee et la realite
-NOMS = {"analyste": "Analyste", "contradicteur": "Contradicteur", "juge": "Juge", "expert_attaque": "Expert attaque",
-        "expert_defense": "Expert défense", "expert_contexte": "Expert contexte", "expert_danger": "Expert danger",
-        "arbitre": "Arbitre"}
+NOMS = {"analyste": "Analyste", "contradicteur": "Contradicteur", "juge": "Juge",
+        "scenarios_1": "Scénarios 1", "scenarios_2": "Scénarios 2"}
 
 
 def lire():
-    """{role: {"n", "justes", "annonce", "reel"}} sur les matchs termines."""
+    """{role: {"n", "justes", "annonce", "reel"}} sur les matchs termines, pour les roles encore utilises."""
     vus = defaultdict(list)
     with closing(base.connect()) as con:
         for r in con.execute("SELECT a.role, a.decision, a.proba, m.ck1_home + m.ck1_away AS total FROM avis a "
@@ -25,7 +24,7 @@ def lire():
             vus[r["role"]].append((r["decision"] == "GARDER", r["proba"], r["total"] <= LIMITE))
     return {role: {"n": len(v), "justes": sum(garde == bas for garde, _, bas in v),
                    "annonce": sum(p for _, p, _ in v) / len(v), "reel": sum(bas for *_, bas in v) / len(v)}
-            for role, v in vus.items()}
+            for role, v in vus.items() if role in NOMS}
 
 
 def ecrire(role, x):
@@ -47,7 +46,7 @@ def bilan():
 
 
 def pour(roles):
-    """Ce que le juge ou l'arbitre lit sur ces roles, une fois qu'il y a assez de matchs."""
+    """Ce que le juge lit sur ces roles, une fois qu'il y a assez de matchs."""
     notes = lire()
     connus = [ecrire(r, notes[r]) for r in roles if r in notes and notes[r]["n"] >= ASSEZ]
     return "\n\n# Notes de ces IA sur leurs anciens matchs (exactes ; pour peser un doute, jamais seules)\n" + "\n".join(connus) \

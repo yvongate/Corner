@@ -9,7 +9,7 @@ from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 
-from . import alertes, base, decisions, fiches, lecons
+from . import alertes, base, decisions, fiches, lecons, reglages
 from .calcul import signes
 from .calcul.analyse import SIDES, League
 from .raisonnement import dossier, equipe, roles
@@ -52,7 +52,8 @@ def demande(lg, p, apres):
         if fiche:
             out.append(equipe.ecrire(e, fiche))
     for role, a in decisions.avis(m["id"]).items():
-        out.append(f"## Avis : {role}\n{roles.ecrire(a)}")
+        aide = " (deroulement : chance en % | corners domicile | corners exterieur | faits)" if role in reglages.SCENARIOS else ""
+        out.append(f"## Avis : {role}{aide}\n{roles.ecrire(a)}")
     connus = signes.Signes(lg).match(m)
     out.append("## Signes comptables de ce match\n" + ("\n".join(
         f"{cote} ({m[s]}): " + ", ".join(f"{k}={v}" for k, v in x.items())

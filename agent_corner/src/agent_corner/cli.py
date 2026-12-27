@@ -16,7 +16,7 @@ def main():
     ap = argparse.ArgumentParser(prog="agent_corner")
     ap.add_argument("action", choices=["analyser", "tous", "calcul", "maj", "fiches", "bilan", "bot"],
                     help="analyser : tout, avec le raisonnement ; tous : les 2 meilleurs matchs des 4 championnats, "
-                         "etudies par les experts ; calcul : sans IA ; maj : resultats, lecons et fiches ; "
+                         "etudies par scenarios ; calcul : sans IA ; maj : resultats, lecons et fiches ; "
                          "fiches : etudie d'avance toutes les equipes ; bilan : resultats ; bot : lance Telegram")
     ap.add_argument("championnat", nargs="?", default="", help=", ".join(reglages.CHAMPIONNATS.values()))
     ap.add_argument("equipes", nargs="*", help="pour « fiches » : seulement ces equipes")

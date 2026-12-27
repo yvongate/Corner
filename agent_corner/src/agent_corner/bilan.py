@@ -45,11 +45,12 @@ def lire():
                  "total": None if r["ck1_home"] is None else r["ck1_home"] + r["ck1_away"]}
                 for r in con.execute(
                     "SELECT p.*, m.ck1_home, m.ck1_away, a.decision AS analyste, c.decision AS contradicteur, "
-                    "x.decision AS arbitre "
+                    "x.decision AS arbitre, s.decision AS scenarios "
                     "FROM predictions p LEFT JOIN matches m ON m.id=p.match_id "
                     "LEFT JOIN avis a ON a.match_id=p.match_id AND a.role='analyste' "
                     "LEFT JOIN avis c ON c.match_id=p.match_id AND c.role='contradicteur' "
                     "LEFT JOIN avis x ON x.match_id=p.match_id AND x.role='arbitre' "
+                    "LEFT JOIN avis s ON s.match_id=p.match_id AND s.role='scenarios_1' "
                     "ORDER BY p.start_time, p.match_id")]
 
 
@@ -78,11 +79,11 @@ def texte(rows, erreurs=(), autopsies=None, des_ia=()):
             ligues[r["league"]].append(r)
         if len(ligues) > 1:
             out += [f"   {reglages.CHAMPIONNATS[k]} : {taux(v)}" for k, v in ligues.items()]
-        experts = [r for r in oui if r.get("arbitre")]
-        if experts:
-            out.append(f"   🌍 Étudiés par les 4 experts : {taux(experts)}")
-            if autres := [r for r in oui if not r.get("arbitre")]:
-                out.append(f"   Étudiés par championnat : {taux(autres)}")
+        etudies = [(nom, [r for r in oui if r.get(cle)]) for cle, nom in (
+            ("scenarios", "🌍 Étudiés par scénarios"), ("arbitre", "🌍 Étudiés par les 4 experts (ancienne méthode)"))]
+        out += [f"   {nom} : {taux(v)}" for nom, v in etudies if v]
+        if any(v for _, v in etudies) and (autres := [r for r in oui if not (r.get("scenarios") or r.get("arbitre"))]):
+            out.append(f"   Étudiés par championnat : {taux(autres)}")
         if avec := [r for r in oui if r.get("lecons")]:
             out.append(f"   📓 Décidés avec des leçons : {taux(avec)}")
             if sans := [r for r in oui if not r.get("lecons")]:
