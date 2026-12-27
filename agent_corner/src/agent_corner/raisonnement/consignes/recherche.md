@@ -32,6 +32,7 @@ Exactement ces lignes, en français, dans cet ordre. Chacune tient sur une seule
 lecture: ce que ton point de vue montre pour ce match, en une à trois phrases
 fait: SOURCE | VALEUR | ce que cela montre
 scenario: la 1re mi-temps que tu attends, et ce qu'elle donne en corners
+absents: chaque titulaire habituel annoncé absent ou incertain, par son nom, et ce que cela change pour les corners de la 1re mi-temps ; ou « aucun »
 lecons: la leçon qui s'applique vraiment à ce match, avec les faits du dossier qui le montrent ; ou « aucune », et pourquoi en quelques mots
 contre: le meilleur argument contre ta décision
 decision: GARDER | 74 | la raison principale en une phrase courte

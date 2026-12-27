@@ -12,7 +12,6 @@ from ..collecte.source import FIRST
 from . import equipe
 
 PAR_TOUR = 4                    # questions par tour
-SEMBLABLES = 15
 SERIE = 2                       # minutes entre deux corners d'une meme serie
 PAUSE = {1: "mene", 0: "egalite", -1: "est mene"}
 TRANCHES = (("0-15", 0, 15), ("16-30", 16, 30), ("31-pause", 31, 99))
@@ -144,12 +143,8 @@ class Enquete:
         return matchs[0]["texte"]
 
     def semblables(self):
-        """Les matchs de la saison dont les deux equipes ressemblent le plus a celles du jour, dans le meme sens."""
         d = self.d
-        style = lambda t: d.r["style"][d.book.index[t]]
-        ecart = lambda m: sum(((style(m[f"{s}_id"]) - style(self.m[f"{s}_id"])) ** 2).sum() for s in SIDES)
-        past = d.lg.before(d.cut, season=d.season)
-        choisis = sorted(past, key=lambda m: (ecart(m), m["id"]))[:SEMBLABLES]
+        past, choisis = d.lg.before(d.cut, season=d.season), d.proches(self.m)
         total = lambda ms: [m["ck1_home"] + m["ck1_away"] for m in ms]
         v, tous = total(choisis), total(past)
         return "\n".join([

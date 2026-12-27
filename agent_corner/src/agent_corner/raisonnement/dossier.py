@@ -1,4 +1,5 @@
 """Le dossier d'un match : tout ce qui est connu avant, en texte, pour l'IA."""
+import re
 from collections import defaultdict
 
 import numpy as np
@@ -10,6 +11,9 @@ from ..collecte import source
 
 KINDS = ("dominant", "moyen", "domine")
 STATE = {1: "mene", 0: "egalite", -1: "est mene"}
+ABSENTS, DEFAVORABLES = "titulaires habituels annonces absents", "CHIFFRES DEFAVORABLES"
+SEMBLABLES = 15
+ASSEZ, MARGE = 4, .05   # matchs minimum, et retard sur le championnat, pour qu'une serie soit dite defavorable
 
 
 def role(formation, position):
@@ -117,7 +121,32 @@ class Dossier:
         gone = [f"{usual['eleven'][pid]} [{roles.get(pid, '?')}, {reason}{', incertain' if unsure else ''}]"
                 for pid, _, reason, unsure in absents if pid in usual["eleven"]]
         return (f"   equipe: systeme habituel {usual['system']} ({usual['coach']})"
-                f" | titulaires habituels annonces absents: {', '.join(gone) or 'aucun'}")
+                f" | {ABSENTS}: {', '.join(gone) or 'aucun'}")
+
+    def proches(self, m):
+        """Les matchs de la saison dont les deux equipes ressemblent le plus a celles du jour, dans le meme sens."""
+        style = lambda t: self.r["style"][self.book.index[t]]
+        ecart = lambda x: sum(((style(x[f"{s}_id"]) - style(m[f"{s}_id"])) ** 2).sum() for s in SIDES)
+        return sorted(self.lg.before(self.cut, season=self.season), key=lambda x: (ecart(x), x["id"]))[:SEMBLABLES]
+
+    def defavorables(self, m):
+        """Les series de matchs qui parlent contre un petit total, numerotees : les IA repondent a chacune."""
+        petits = lambda matchs: sum(x["ck1_home"] + x["ck1_away"] <= 5 for x in matchs)
+        tous, series = self.lg.before(self.cut, season=self.season), []
+        for i, s in enumerate(SIDES):
+            t, genre = m[f"{s}_id"], self.kind.get(m[f"{SIDES[1 - i]}_id"])
+            past = self.lg.before(self.cut, t, self.season)
+            series += [(f"{m[s]} sur la saison", past),
+                       (f"{m[s]} {('a domicile', 'a l exterieur')[i]}", [x for x in past if x[f"{s}_id"] == t]),
+                       (f"{m[s]} sur ses 5 derniers matchs", past[-5:]),
+                       (f"{m[s]} face a une equipe du genre {genre}",
+                        [x for x in past if self.kind.get(x["away_id" if x["home_id"] == t else "home_id"]) == genre])]
+        series.append((f"les {SEMBLABLES} matchs aux styles les plus proches", self.proches(m)))
+        habituel = petits(tous) / len(tous)
+        mauvais = [f"{nom} {petits(v)}/{len(v)}" for nom, v in series
+                   if len(v) >= ASSEZ and petits(v) / len(v) <= habituel - MARGE]
+        return (f"   {DEFAVORABLES} (matchs a 5 corners ou moins ; championnat {100 * habituel:.0f} %): "
+                + (" | ".join(f"D{n} {x}" for n, x in enumerate(mauvais, 1)) or "aucun"))
 
     def trous(self, m):
         """Ce que la source n'a pas publie sur les matchs de la saison ; rien si tout est la."""
@@ -141,7 +170,8 @@ class Dossier:
                if {x["home_id"], x["away_id"]} == pair]
         short = ("centres", "tirs", "touches surface", "passes dernier tiers")
         out = [f"{m['home']} - {m['away']} ({m['start_time'][:10]}) | calcul {100 * p['proba']:.1f} % "
-               f"(habituel {100 * p['reference']:.0f} %), total attendu {p['attendu']}",
+               f"(habituel {100 * p['reference']:.1f} %, ecart {100 * (p['proba'] - p['reference']):+.1f} points), "
+               f"total attendu {p['attendu']}",
                self.team(m, 0, absents[0]), self.team(m, 1, absents[1]), "  == scenario prevu (moyenne du championnat)"]
         for i in (0, 1):
             out.append(f"   {m[SIDES[i]]}: corners {exp[i][0]:.1f} ({self.mean[i][0]:.1f}), " + ", ".join(
@@ -173,8 +203,15 @@ class Dossier:
         warn = lg.alerts(m["home_id"], m["away_id"], self.cut, self.season)
         out.append(f"   ALERTES: {', '.join(warn) or 'aucune'} (indicatif, ne decide pas)")
         out.append(f"   confrontations: {', '.join(h2h) or 'aucune'}")
-        out += self.trous(m)
+        out += [self.defavorables(m), *self.trous(m)]
         return "\n".join(out)
+
+
+def a_traiter(texte):
+    """Ce dont les IA doivent parler, d'apres un dossier ecrit : (noms des absents, codes des chiffres defavorables)."""
+    lignes = lambda titre: re.findall(rf"{titre}[^:\n]*: (.*)", texte)
+    return ([n for x in lignes(ABSENTS) for n in re.findall(r"([^\[\]]+?) \[[^\]]*\](?:, )?", x)],
+            [c for x in lignes(DEFAVORABLES) for c in re.findall(r"\bD\d+\b", x)])
 
 
 def missing(match_id):

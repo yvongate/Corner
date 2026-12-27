@@ -17,12 +17,13 @@ Tu donnes aussi **ta propre probabilité** de 5 corners ou moins.
 - Il n'y a aucun quota de GARDER ou de PASSER.
 
 ## Réponse
-Exactement ces 6 lignes, en français, dans cet ordre. Chacune tient sur une seule ligne. Rien avant, rien après, pas de mise en forme.
+Exactement ces 7 lignes, en français, dans cet ordre. Chacune tient sur une seule ligne. Rien avant, rien après, pas de mise en forme.
 
 accords: ce que plusieurs experts établissent vraiment, et sur quels faits
 desaccords: le point qui les oppose le plus, et qui a raison d'après le dossier
 danger: le chemin le plus crédible vers 6 corners, et sa solidité
 lecons: la leçon qui s'applique vraiment à ce match, avec les faits du dossier qui le montrent ; ou « aucune », et pourquoi en quelques mots
+defavorables: D1 ta réponse ; D2 ta réponse… : pour chaque code de la ligne CHIFFRES DEFAVORABLES, dis si la cause peut se répéter aujourd'hui ; ou « aucun »
 solidite: ce qui est bien prouvé, et ce qui reste fragile
 decision: GARDER | 74 | la raison principale en une phrase courte
 

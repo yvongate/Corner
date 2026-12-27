@@ -4,7 +4,7 @@
 
 Chaque championnat garde son propre calcul ; seul l'ecart a sa moyenne sert a comparer les matchs.
 Les matchs sont etudies l'un apres l'autre, le plus proche d'abord : si le forfait s'epuise,
-les premiers sont complets au lieu d'avoir quatre etudes a moitie faites.
+le premier est complet au lieu d'avoir deux etudes a moitie faites.
 
 L'etude s'inspire de STORM (Stanford) : plusieurs points de vue questionnent une base, creusent,
 puis un arbitre tranche. Ici la base est celle du projet, et le programme controle les faits cites.
@@ -23,7 +23,8 @@ from .collecte import collecte, source
 from .raisonnement import roles
 from .raisonnement.ia import ArretIA
 
-NOMBRE = 4          # matchs etudies par jour, au plus
+NOMBRE = 2          # matchs etudies par jour, au plus. Sur deux saisons, le 3e et le 4e choix du jour ne
+                    # reussissaient pas mieux qu'un match pris au hasard (69 %), les deux premiers 80 %.
 MARGE = 10          # minutes avant le coup d'envoi en dessous desquelles un match n'est plus choisi
 
 

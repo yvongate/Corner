@@ -1,4 +1,4 @@
-"""Tous les championnats : choix des 4 meilleurs, enquete des experts, controle des faits. Ni reseau ni IA."""
+"""Tous les championnats : choix des 2 meilleurs, enquete des experts, controle des faits. Ni reseau ni IA."""
 import json
 import subprocess
 from contextlib import closing
@@ -20,8 +20,8 @@ def heure(h):
     return (MAINTENANT + timedelta(hours=h)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def final(decision="GARDER", faits=("DOSSIER | 12/17 | solide", "R1 | 7/8 | regulier", "DOSSIER | 5.4 | peu de tirs")):
-    return "\n".join(["lecture: texte", *(f"fait: {f}" for f in faits), "scenario: calme", "lecons: aucune", "contre: une serie",
+def final(decision="GARDER", absents="aucun", faits=("DOSSIER | 12/17 | solide", "R1 | 7/8 | regulier", "DOSSIER | 5.4 | peu de tirs")):
+    return "\n".join(["lecture: texte", *(f"fait: {f}" for f in faits), "scenario: calme", f"absents: {absents}", "lecons: aucune", "contre: une serie",
                       f"decision: {decision} | 74 | raison"])
 
 
@@ -91,18 +91,18 @@ def etudies(m):
     return list(dict.fromkeys(match for _, match, _ in m.appels))
 
 
-def test_les_4_plus_au_dessus_de_leur_championnat(monde):
-    # b1 a une probabilite plus faible que a5, mais depasse plus la moyenne de SON championnat.
+def test_les_2_plus_au_dessus_de_leur_championnat(monde):
+    # b1 a une probabilite plus faible que a2, mais depasse plus la moyenne de SON championnat.
     for id, p, h in (("a1", .80, 5), ("a2", .79, 1), ("a3", .78, 3), ("a4", .73, 2), ("a5", .74, 2)):
         monde.ajouter(A, id, p, h=h)
     monde.ajouter(A, "non", .60, decision="JE PASSE")
-    monde.ajouter(B, "b1", .73, reference=.64, h=4)
+    monde.ajouter(B, "b1", .734, reference=.64, h=4)
     vus = []
     texte = monde.analyser(suivi=vus.append)
-    assert etudies(monde) == ["a2", "a3", "b1", "a1"]                       # le plus proche d'abord
-    assert "7 match(s) à venir calculé(s), 4 retenu(s)" in texte and "2 autre(s) OUI" in texte
+    assert etudies(monde) == ["b1", "a1"]                                   # le plus proche d'abord
+    assert "7 match(s) à venir calculé(s), 2 retenu(s)" in texte and "4 autre(s) OUI" in texte
     assert "(Premier League, calcul 73 %)" in texte and "Experts : 4 pour, 0 contre" in texte and "raison arbitre" in texte
-    assert any("match 1 sur 4" in v and "a2" in v for v in vus) and any("match 4 sur 4" in v and "a1" in v for v in vus)
+    assert any("match 1 sur 2" in v and "b1" in v for v in vus) and any("match 2 sur 2" in v and "a1" in v for v in vus)
 
 
 def test_redemander_ne_refait_rien_et_ne_remplace_pas_un_refus(monde):
@@ -110,9 +110,15 @@ def test_redemander_ne_refait_rien_et_ne_remplace_pas_un_refus(monde):
         monde.ajouter(A, f"a{n}", .80 - n / 100)
     monde.prevu["arbitre", "a0"] = ARBITRE.format("PASSER")
     premier = monde.analyser()
-    assert premier.count("raison arbitre") == 4 and "⛔ JE PASSE" in premier
+    assert premier.count("raison arbitre") == 2 and "⛔ JE PASSE" in premier
     monde.appels.clear()
     assert monde.analyser() == premier and not monde.appels
+
+
+def test_deux_au_plus_mais_jamais_force(monde):
+    monde.ajouter(A, "a1", .80)
+    monde.ajouter(A, "non", .60, decision="JE PASSE")
+    assert "2 match(s) à venir calculé(s), 1 retenu(s)" in monde.analyser() and etudies(monde) == ["a1"]
 
 
 def test_un_match_deja_decide_prend_une_place_sans_appel(monde):
@@ -143,7 +149,8 @@ def test_experts_separes_puis_arbitre_qui_lit_les_quatre(monde):
             assert "Avis" not in contenu and "documentaliste" in messages[0]["content"]
 
 
-def test_forfait_epuise_arret_propre_puis_reprise(monde):
+def test_forfait_epuise_arret_propre_puis_reprise(monde, monkeypatch):
+    monkeypatch.setattr(meilleurs, "NOMBRE", 3)
     monde.ajouter(A, "a1", .80, h=1)
     monde.ajouter(A, "a2", .79, h=2)
     monde.ajouter(A, "a3", .78, h=3)
@@ -193,7 +200,7 @@ def test_aucun_match_aujourdhui(monde):
 
 # ---- un expert --------------------------------------------------------------
 
-def enqueter(monkeypatch, *reponses):
+def enqueter(monkeypatch, *reponses, texte=DOSSIER):
     recus, reste = [], list(reponses)
 
     class Appel:
@@ -206,7 +213,7 @@ def enqueter(monkeypatch, *reponses):
             recus.append(messages[-1]["content"])
             return reste.pop(0)
     monkeypatch.setattr(roles, "IA", Appel)
-    return roles.enqueter("expert_attaque", DOSSIER, FausseEnquete()), recus
+    return roles.enqueter("expert_attaque", texte, FausseEnquete()), recus
 
 
 def test_deux_tours_de_questions_puis_avis(monkeypatch):
@@ -230,6 +237,30 @@ def test_un_fait_faux_est_retire_et_signale(monkeypatch):
 def test_trop_de_faits_faux_l_avis_est_refait(monkeypatch):
     a, recus = enqueter(monkeypatch, "CHERCHER: semblables", final(faits=("DOSSIER | 13/17 | faux",) * 3), final())
     assert "absents de leur source" in recus[2] and "faits retires" not in a["etapes"]
+
+
+ABSENTS = ("equipe: x | titulaires habituels annonces absents: Lopez A. [LATERAL, Injury, incertain], Joao Sousa [milieu, Cards]\n"
+           "equipe: y | titulaires habituels annonces absents: aucun\n")
+
+
+def test_un_expert_doit_parler_de_chaque_absent(monkeypatch):
+    a, recus = enqueter(monkeypatch, "CHERCHER: semblables", final(), final(absents="Lopez manque, moins de centres"),
+                        final(absents="Lopez et Sousa manquent"), texte=ABSENTS + DOSSIER)
+    assert "il manque : Lopez A., Joao Sousa)" in recus[2] and "il manque : Joao Sousa)" in recus[3]
+    assert a["etapes"]["absents"] == "Lopez et Sousa manquent"
+
+
+@pytest.mark.parametrize("role", ["analyste", "contradicteur", "juge", "arbitre"])
+def test_celui_qui_tranche_repond_a_chaque_chiffre_defavorable(monkeypatch, role):
+    def reponse(defavorables):
+        dit = {"absents": "Lopez, Sousa", "defavorables": defavorables}
+        return "\n".join([f"{e}: {dit.get(e, 'texte')}" for e in roles.ETAPES[role][:-1]] + ["decision: GARDER | 72 | r"])
+    recus, reste = [], [reponse("D1 sans cause"), reponse("D1 sans cause ; D2 autre lieu")]
+    monkeypatch.setattr(roles, "IA", lambda *a: SimpleNamespace(
+        nom="faux", demander=lambda messages: recus.append(messages[-1]["content"]) or reste.pop(0)))
+    texte = ABSENTS + "CHIFFRES DEFAVORABLES (matchs a 5 corners ou moins ; championnat 70 %): D1 X a domicile 2/6 | D2 Y sur la saison 7/15"
+    assert roles.consulter(role, texte)["etapes"]["defavorables"].endswith("autre lieu")
+    assert "il manque : D2)" in recus[1] and not reste
 
 
 # ---- le documentaliste ----------------------------------------------------------

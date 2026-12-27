@@ -15,13 +15,15 @@ Tu donnes aussi **ta propre probabilité** de 5 corners ou moins.
 - Il n'y a aucun quota de GARDER ou de PASSER.
 
 ## Réponse
-Exactement ces 7 lignes, en français, dans cet ordre. Chacune tient sur une seule ligne. Rien avant, rien après, pas de mise en forme.
+Exactement ces 9 lignes, en français, dans cet ordre. Chacune tient sur une seule ligne. Rien avant, rien après, pas de mise en forme.
 
 affiche: le danger propre à cette affiche : grosse attaque contre une équipe du bas ou du milieu, deux équipes offensives, équipe faible qui attaque chez elle
 danger: le scénario le plus crédible vers 6 corners ou plus
 preuves: les faits du dossier qui le soutiennent
 repetition: pourquoi il peut se répéter aujourd'hui, ou non
+absents: chaque titulaire habituel annoncé absent ou incertain, par son nom, et ce que cela change pour les corners de la 1re mi-temps ; ou « aucun »
 lecons: la leçon qui s'applique vraiment à ce match, avec les faits du dossier qui le montrent ; ou « aucune », et pourquoi en quelques mots
+defavorables: D1 ta réponse ; D2 ta réponse… : pour chaque code de la ligne CHIFFRES DEFAVORABLES, dis si la cause peut se répéter aujourd'hui ; ou « aucun »
 limites: ce qui le contredit
 decision: GARDER | 74 | la raison principale en une phrase courte
 

@@ -1,19 +1,20 @@
 """Les roles : consignes, format de reponse et verification."""
+import re
 from pathlib import Path
 
 from .. import reglages
-from . import recherche
+from . import dossier, recherche
 from .ia import IA, ErreurIA
 
 # Lues une fois au demarrage : modifier un fichier ne derange pas un bot deja lance.
 CONSIGNES = {f.stem: f.read_text(encoding="utf-8") for f in (Path(__file__).parent / "consignes").glob("*.md")}
 ETAPES = {
-    "analyste": ["identite", "adaptation", "causes", "equipe", "scenario", "tableaux", "affiche", "offensives",
-                 "domicile", "enjeu", "lecons", "contre", "decision"],
-    "contradicteur": ["affiche", "danger", "preuves", "repetition", "lecons", "limites", "decision"],
-    "juge": ["desaccord", "verification", "lecons", "poids", "decision"],
-    "arbitre": ["accords", "desaccords", "danger", "lecons", "solidite", "decision"],
-    **{r: ["lecture", "scenario", "lecons", "contre", "decision"] for r in reglages.EXPERTS},
+    "analyste": ["identite", "adaptation", "causes", "absents", "scenario", "tableaux", "affiche", "offensives",
+                 "domicile", "enjeu", "lecons", "defavorables", "contre", "decision"],
+    "contradicteur": ["affiche", "danger", "preuves", "repetition", "absents", "lecons", "defavorables", "limites", "decision"],
+    "juge": ["desaccord", "verification", "lecons", "defavorables", "poids", "decision"],
+    "arbitre": ["accords", "desaccords", "danger", "lecons", "defavorables", "solidite", "decision"],
+    **{r: ["lecture", "scenario", "absents", "lecons", "contre", "decision"] for r in reglages.EXPERTS},
 }
 TOURS = 2                # tours de questions d'un expert
 FAITS = range(3, 7)      # nombre de faits demandes
@@ -39,6 +40,19 @@ def lire(role, texte):
     if mot not in ("GARDER", "PASSER") or not raison or not 0.01 <= proba <= 0.99:
         raise ValueError("decision attendue : GARDER ou PASSER | probabilite en % | raison")
     return {"decision": mot, "proba": round(proba, 4), "raison": raison, "etapes": vues}
+
+
+def controler(avis, texte):
+    """L'avis, ou ValueError s'il ne parle pas de chaque absent et de chaque chiffre defavorable du dossier lu."""
+    noms, codes = dossier.a_traiter(texte)
+    oublis, etapes = [], {k: recherche.simple(v) for k, v in avis["etapes"].items()}
+    if "absents" in etapes:                  # le mot le plus long du nom suffit : « Lopez » pour « Lopez A. »
+        oublis += [n for n in noms if max(recherche.simple(n).split(), key=len) not in etapes["absents"]]
+    if "defavorables" in etapes:
+        oublis += [c for c in codes if not re.search(rf"\b{c.lower()}\b", etapes["defavorables"])]
+    if oublis:
+        raise ValueError(f"lignes absents ou defavorables incompletes, il manque : {', '.join(oublis)}")
+    return avis
 
 
 def ecrire(avis):
@@ -96,7 +110,7 @@ def enqueter(role, texte, enquete, essais=3):
                     raise ValueError("pose d'abord tes questions, une par ligne : CHERCHER: ...")
                 if posees:
                     raise ValueError("plus de question possible, donne ta reponse finale")
-                a = lire_expert(role, reponse, enquete, reponses)
+                a = controler(lire_expert(role, reponse, enquete, reponses), texte)
                 return {"role": role, "ia": ia.nom, **a, "etapes": {**a["etapes"], "questions": " ; ".join(questions)}}
             except ValueError as e:
                 refus += 1
@@ -110,7 +124,7 @@ def consulter(role, texte, verifier=None, essais=3):
     """Fait repondre l'IA du role ; une reponse incomplete lui est renvoyee.
 
     `verifier` transforme le texte en resultat, ou leve ValueError."""
-    verifier = verifier or (lambda reponse: lire(role, reponse))
+    verifier = verifier or (lambda reponse: controler(lire(role, reponse), texte))
     ia, messages = ouvrir(role, texte, *(() if role == "specialiste" else ("dossier",)))
     for _ in range(essais):
         reponse = ia.demander(messages)

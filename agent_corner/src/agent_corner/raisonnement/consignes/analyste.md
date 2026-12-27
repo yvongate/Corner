@@ -17,12 +17,12 @@ Tu donnes aussi **ta propre probabilité** de 5 corners ou moins.
 - Il n'y a aucun quota de GARDER ou de PASSER : décide chaque match selon ses propres mérites.
 
 ## Réponse
-Exactement ces 13 lignes, en français, dans cet ordre. Chaque étape tient sur une seule ligne. Rien avant, rien après, pas de mise en forme.
+Exactement ces 14 lignes, en français, dans cet ordre. Chaque étape tient sur une seule ligne. Rien avant, rien après, pas de mise en forme.
 
 identite: le style des deux équipes
 adaptation: comment chacune se comporte face à ce genre d'adversaire
 causes: pourquoi leurs gros totaux sont arrivés, et si cela peut se répéter
-equipe: absents annoncés et système habituel
+absents: chaque titulaire habituel annoncé absent ou incertain, par son nom, et ce que cela change pour les corners de la 1re mi-temps ; ou « aucun » ; puis le système habituel
 scenario: la 1re mi-temps attendue
 tableaux: ce que disent les points, l'attaque et la défense (saison, 8 derniers, domicile/extérieur)
 affiche: ce que ce type d'affiche (écart au classement, force des attaques) peut provoquer entre ces deux équipes
@@ -30,6 +30,7 @@ offensives: les deux équipes sont-elles offensives ?
 domicile: l'équipe à domicile va-t-elle attaquer, même si elle est faible ?
 enjeu: qui a besoin de gagner (titre, Europe, maintien) ?
 lecons: la leçon qui s'applique vraiment à ce match, avec les faits du dossier qui le montrent ; ou « aucune », et pourquoi en quelques mots
+defavorables: D1 ta réponse ; D2 ta réponse… : pour chaque code de la ligne CHIFFRES DEFAVORABLES, dis si la cause peut se répéter aujourd'hui ; ou « aucun »
 contre: le meilleur argument contre ta décision
 decision: GARDER | 74 | la raison principale en une phrase courte
 

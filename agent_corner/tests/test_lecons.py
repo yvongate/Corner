@@ -235,6 +235,33 @@ def test_donnees_manquantes_annoncees_aux_ia(ligues):
     assert graphe.dossier.Dossier.trous(d, demain("a", 9, 0)) == []
 
 
+def test_chiffres_defavorables_comptes_par_le_programme():
+    def matchs(domicile, exterieur, *totaux):
+        return [{"id": f"{domicile}{n}", "home_id": domicile, "away_id": exterieur, "ck1_home": t, "ck1_away": 0} for n, t in enumerate(totaux)]
+    tous = [*matchs("x", "y", *[3] * 20), *matchs("a", "y", 8, 8, 8, 3), *matchs("y", "b", 3, 3, 3), *matchs("z", "b", 9, 9)]
+    d = SimpleNamespace(cut="", season="s", kind={"y": "moyen", "z": "domine", "a": "moyen", "b": "domine"}, proches=lambda m: tous[:15],
+                        lg=SimpleNamespace(before=lambda cut, t=None, season=None: [x for x in tous if t in (None, x["home_id"], x["away_id"])]))
+    m = {"home": "Alpha", "home_id": "a", "away": "Beta", "away_id": "b"}
+    ligne = graphe.dossier.Dossier.defavorables(d, m)
+    assert "championnat 83 %" in ligne                                   # 24 sur 29
+    assert "D1 Alpha sur la saison 1/4 | D2 Alpha a domicile 1/4 | D3 Alpha sur ses 5 derniers matchs 1/4 | D4 Beta sur la saison 3/5" in ligne
+    assert "genre domine" not in ligne and "Beta face" not in ligne      # aucun match, puis 3 matchs : trop peu pour le dire
+    assert graphe.dossier.a_traiter(ligne)[1] == ["D1", "D2", "D3", "D4", "D5", "D6"]
+    tous[:] = matchs("a", "b", *[3] * 9)
+    assert graphe.dossier.Dossier.defavorables(d, m).endswith(": aucun")
+
+
+@pytest.mark.parametrize("role", reglages.EXPERTS)
+def test_les_experts_ne_sont_pas_pousses_a_garder(role):
+    assert "meilleurs du jour" not in roles.CONSIGNES[role]
+
+
+@pytest.mark.parametrize("role", [r for r in roles.ETAPES if r not in reglages.EXPERTS])
+def test_les_consignes_demandent_chaque_ligne(role):
+    lignes = [x.split(":")[0] for x in roles.CONSIGNES[role].splitlines() if x.split(":")[0] in roles.ETAPES[role]]
+    assert lignes == roles.ETAPES[role] and f"ces {len(lignes)} lignes" in roles.CONSIGNES[role]
+
+
 @pytest.mark.parametrize("role", roles.CONSIGNES)
 def test_consignes_sans_nom_d_equipe_reelle(role):
     """Un exemple avec une vraie equipe se melangerait aux donnees du match."""

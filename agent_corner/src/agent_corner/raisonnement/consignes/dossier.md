@@ -1,5 +1,6 @@
 ## Lire le dossier
 - Une ligne par match joué cette saison : date, D = domicile ou E = extérieur, adversaire (son rang à ce moment, son genre), corners de 1re mi-temps obtenus-concédés.
+- « ecart », en haut du dossier : de combien le calcul place ce match au-dessus d'un match ordinaire du championnat. Un petit écart veut dire à peine mieux que d'habitude, pas une garantie.
 - « prevu » : niveau attendu contre cet adversaire.
 - « pression » : pression offensive de l'équipe / de l'adversaire. 0 = moyenne du championnat, +1 = nettement au-dessus.
 - « buts » : buts de 1re mi-temps, avec la minute et le score vu par l'équipe. « minutes » : minutes des corners des deux équipes.
@@ -8,6 +9,7 @@
 - « scenario prevu » : volumes attendus aujourd'hui, avec la moyenne du championnat entre parenthèses.
 - « tableaux » : rang et moyenne par match en points, attaque et défense (saison, 8 derniers matchs, domicile ou extérieur). Défense 1re = celle qui encaisse le moins.
 - « DONNEES MANQUANTES » : ce que la source n'a pas publié. Ce n'est ni un bon ni un mauvais signe : ne devine pas ce qui manque, et sois moins sûr de ce qui en dépend.
+- « CHIFFRES DEFAVORABLES » : les séries d'au moins 4 matchs restées à 5 corners ou moins nettement moins souvent que le championnat, comptées par le programme et numérotées D1, D2… Presque tous les matchs en ont, et leur nombre ne dit rien : sur deux saisons, les matchs retenus par le calcul qui en avaient 5 ou plus ont réussi 39 fois sur 48, ceux qui n'en avaient aucun 52 fois sur 69. N'en fais donc pas une raison automatique de PASSER. Cherche la cause de chacun, et si elle peut se répéter aujourd'hui.
 - « ALERTES » : signaux à prendre en compte, qui ne décident pas seuls.
 - « equipe » : système habituel et titulaires habituels annoncés absents. La composition du jour n'est jamais donnée.
 - « FICHE » : étude de toutes les 1res mi-temps de la saison d'une équipe, écrite par un spécialiste qui a lu les statistiques et les commentaires de chaque match. Sers-t'en pour savoir pourquoi les corners arrivent et si cela peut se répéter contre l'adversaire du jour. C'est une interprétation : si elle contredit un chiffre du dossier, le chiffre a raison. Ses « chiffres calculés » viennent du programme et sont exacts. Ses matchs sont rangés selon la place de l'adversaire ce jour-là (haut et bas = 30 % des équipes) : regarde d'abord ceux qui ressemblent au match d'aujourd'hui, mais 2 ou 3 matchs ne font pas une règle.

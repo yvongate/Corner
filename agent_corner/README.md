@@ -27,6 +27,7 @@ flowchart LR
 - **Calcul :** probabilité tirée de la saison en cours et de la précédente. Il retient environ un match sur trois.
 - **Spécialiste :** une IA étudie toutes les 1res mi-temps de la saison d'une équipe et garde une fiche, complétée après chaque nouveau match. Chaque match y est raconté et rangé selon la place de l'adversaire (haut, milieu ou bas du classement). Les moyennes, les places et les corners selon le score sont calculés par le programme, pas par l'IA.
 - **Analyste et contradicteur :** deux IA étudient le match séparément. Un juge tranche si elles ne sont pas d'accord.
+- **Rien d'oublié :** le programme liste les titulaires annoncés absents et les chiffres défavorables du match. Une IA qui en oublie un doit refaire sa réponse.
 - **OUI** demande l'accord du calcul **et** du raisonnement. Une panne ne donne jamais un OUI.
 - Chaque décision est enregistrée avant le coup d'envoi et n'est jamais refaite.
 - **Bilan :** taux de réussite réel, autopsie de chaque OUI raté, et notes de chaque IA (décisions justes, confiance annoncée contre réalité).
@@ -53,11 +54,11 @@ Ce bouton fait gagner du temps, mais l'oublier ne fausse rien. Chaque analyse v�
 
 ## Tous les championnats
 
-Le bouton **🌍 Tous les championnats** calcule les quatre championnats, chacun avec ses seuls matchs. Il garde les **4 OUI** du calcul qui dépassent le plus la moyenne de leur championnat, puis les fait étudier plus profondément.
+Le bouton **🌍 Tous les championnats** calcule les quatre championnats, chacun avec ses seuls matchs. Il garde au plus **2 OUI** du calcul, ceux qui dépassent le plus la moyenne de leur championnat, puis les fait étudier plus profondément.
 
 ```mermaid
 flowchart LR
-    A[Calcul des 4 championnats] --> B[4 meilleurs matchs]
+    A[Calcul des 4 championnats] --> B[2 meilleurs matchs au plus]
     B --> E1[Expert attaque]
     B --> E2[Expert défense]
     B --> E3[Expert contexte]
@@ -69,7 +70,8 @@ flowchart LR
 - La méthode s'inspire de [STORM](https://storm-project.stanford.edu/research/storm/) (Stanford) : plusieurs points de vue posent des questions, creusent, puis tout est réuni. Ici, les réponses viennent de la base du projet, pas d'internet.
 - Chaque expert a deux tours de questions. Le programme répond, sans IA (`raisonnement/recherche.py`).
 - Un fait dont le chiffre n'est pas dans la source citée est retiré avant l'arbitrage.
-- 4 matchs par jour au plus. Un match refusé n'est pas remplacé.
+- 2 matchs par jour au plus, et parfois aucun. Un match refusé n'est pas remplacé.
+- Pourquoi 2 ? Sur deux saisons rejouées avec le calcul seul, les deux premiers choix du jour ont réussi à 80 % (184/231). Le 3e et le 4e ont fait 69 %, comme un match pris au hasard. C'est un indice, pas une preuve.
 - Le bilan compte ces matchs à part. Rien ne prouve encore que cette étude réussit mieux que l'autre.
 
 ## Installer
@@ -110,7 +112,7 @@ Avec le Python du projet (`.venv\Scripts\python` sous Windows) :
 |---|---|
 | `python -m agent_corner bot` | Lance le bot Telegram |
 | `python -m agent_corner analyser "Serie A"` | Analyse complète des matchs du jour |
-| `python -m agent_corner tous` | Les 4 meilleurs matchs du jour, étudiés par les experts |
+| `python -m agent_corner tous` | Les 2 meilleurs matchs du jour au plus, étudiés par les experts |
 | `python -m agent_corner fiches "Serie A"` | Prépare ou met à jour les fiches de toutes les équipes |
 | `python -m agent_corner fiches "Premier League" Chelsea Arsenal` | Seulement les équipes nommées |
 | `python -m agent_corner maj "Serie A"` | Résultats, leçons et fiches en retard (bouton 🔄) |
