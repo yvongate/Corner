@@ -115,11 +115,29 @@ def test_l_autopsie_ne_peut_pas_inventer_un_signe():
 
 # ---- le fichier -------------------------------------------------------------------
 
-def test_championnats_jamais_melanges(ligues):
+def test_une_lecon_sert_partout_mais_les_chiffres_restent_du_championnat_du_jour(ligues):
     rate("a80", A)
     rate("b81", B, lecon="autre consigne")
-    texte, n = lecons.Lecons(League(A)).pour(demain("a", 9, 0), [(), ()])
-    assert n == 1 and "regarder les centres" in texte and "origine a80" in texte and "autre consigne" not in texte and "b81" not in texte
+    rate("b82", B, verdict="MALCHANCE", signe="aucun")
+    with closing(base.connect()) as con:                                        # la-bas, tous les matchs depassent 5
+        con.execute("UPDATE matches SET ck1_away=ck1_away+6 WHERE league=?", (B,))
+        con.commit()
+    memoire = lecons.Lecons(League(A))
+    texte, n = memoire.pour(demain("a", 9, 0), [(), ()])
+    assert n == 2 and texte.index("origine a80") < texte.index("autre consigne") and "raison b82" not in texte
+    assert texte.count("[leçon de Premier League]") == 1 and "leçon de Serie A" not in texte
+    assert "OUI du bot dans ce championnat : 0 réussi(s), 1 raté(s)" in texte
+    ici, la_bas = (signes.Signes(League(x)).compter(signes.lire(SIGNE), "b81") for x in (A, B))
+    chiffre = lambda x: f"{x[0]}/{x[1]} à 5 corners ou moins"
+    assert chiffre(ici) != chiffre(la_bas) and chiffre(ici) in texte.split("autre consigne")[1]
+    lecons.ecrire_fichier()
+    fichier = lecons.chemin().read_text(encoding="utf-8")
+    assert "dans les autres championnats : Premier League" in fichier and "dans les autres championnats : Serie A" in fichier
+
+
+def test_signe_d_une_lecon_dans_le_match_du_jour(ligues):
+    rate("a80", A)
+    texte, _ = lecons.Lecons(League(A)).pour(demain("a", 9, 0), [(), ()])
     assert "signe présent dans le match d'aujourd'hui : OUI" in texte and "matchs semblables" in texte
     assert "aujourd'hui : NON" in lecons.Lecons(League(A)).pour(demain("a", 0, 9), [(), ()])[0]
 
@@ -134,7 +152,7 @@ def test_malchance_notee_sans_consigne_et_reussites_en_tete(ligues):
     oui("a1", A)
     rate("a80", A, verdict="MALCHANCE", signe="aucun")
     texte, n = lecons.Lecons(League(A)).pour(demain("a", 9, 0), [(), ()])
-    assert n == 0 and "1 OUI réussi(s), 1 raté(s)" in texte and "raison a80 Rien à changer" in texte and "regarder" not in texte
+    assert n == 0 and "1 réussi(s), 1 raté(s)" in texte and "raison a80. Rien à changer" in texte and "regarder" not in texte
 
 
 def test_les_lecons_du_jour_passent_avant_et_le_fichier_garde_tout(ligues):
@@ -154,6 +172,39 @@ def test_seuls_les_oui_rates_attendent_une_lecon(ligues):
             con.execute("UPDATE matches SET ck1_home=8 WHERE id=?", (id,))
             con.commit()
     assert lecons.Lecons(League(A)).en_attente == 1
+
+
+def rejouer(id, lecon=None):
+    """Un match du rejeu : reussi, ou rate avec sa lecon."""
+    a = lecon and json.dumps({"format": autopsie.FORMAT, "verdict": "PARTIEL", "raison": "r", "lignes": {
+        **{k: f"{k} {id}" for k in autopsie.LIGNES}, "lecon": lecon, "signe": SIGNE}})
+    with closing(base.connect()) as con:
+        con.execute("UPDATE matches SET ck1_home=?, ck1_away=1 WHERE id=?", (8 if lecon else 2, id))
+        con.execute("INSERT INTO rejeux VALUES (?,?,'')", (id, a))
+        con.commit()
+
+
+def test_le_rejeu_donne_des_lecons_sans_compter_au_bilan(ligues):
+    oui("a1", A)
+    rejouer("a70")
+    rejouer("a80", "consigne du rejeu")
+    vues = lecons.Lecons(League(A))
+    texte, n = vues.pour(demain("a", 9, 0), [(), ()])
+    assert n == 1 and "consigne du rejeu" in texte and "[rejeu de la saison]" in texte and vues.en_attente == 0
+    assert "OUI du bot dans ce championnat : 1 réussi(s), 0 raté(s) ; rejeu de la saison : 1 réussi(s), 1 raté(s)" in texte
+    assert "[leçon de Serie A] [rejeu de la saison]" in lecons.Lecons(League(B)).pour(demain("b", 9, 0), [(), ()])[0]
+    assert lecons.ecrire_fichier() == 1 and "consigne du rejeu" in lecons.chemin().read_text(encoding="utf-8")
+    assert [r["match_id"] for r in lecons.resultats(A)] == ["a1"] and not autopsie.toutes()
+    assert [r["match_id"] for r in bilan.lire()] == ["a1"]
+
+
+def test_un_match_vraiment_analyse_n_est_pas_repris_du_rejeu(ligues):
+    rejouer("a80", "consigne du rejeu")
+    rate("a80", A, lecon="consigne du bot")
+    texte, n = lecons.Lecons(League(A)).pour(demain("a", 9, 0), [(), ()])
+    assert n == 1 and "consigne du bot" in texte and "rejeu" not in texte
+    assert lecons.ecrire_fichier() == 1
+    assert "rejeu" not in lecons.chemin().read_text(encoding="utf-8").split("## Serie A")[1]
 
 
 # ---- toutes les IA les lisent -------------------------------------------------------
@@ -207,22 +258,24 @@ def lectures(ligues, monkeypatch):
 
 def test_bouton_championnat_chaque_ia_lit_les_lecons(lectures):
     texte = graphe.analyser(A)
-    assert set(lectures) == {"analyste", "contradicteur", "juge"} and "📓 Leçons lues : 1" in texte
+    assert set(lectures) == {"analyste", "contradicteur", "juge"} and "📓 Leçons lues : 2" in texte
     for role, messages in lectures.items():
-        assert "consigne italienne" in messages[1]["content"] and "anglaise" not in messages[1]["content"], role
+        assert "consigne italienne" in messages[1]["content"] and "consigne anglaise" in messages[1]["content"], role
         assert "« LECONS »" in messages[0]["content"] and "\nlecons: " in messages[0]["content"], role
-    assert decisions.lignes([f"futur-{A}"])[0]["lecons"] == 1
+    assert decisions.lignes([f"futur-{A}"])[0]["lecons"] == 2
     assert "lecons" in decisions.avis(f"futur-{A}")["analyste"]["etapes"]
 
 
-def test_bouton_tous_les_championnats_chaque_ia_lit_les_lecons_de_son_championnat(lectures, monkeypatch):
+def test_bouton_tous_les_championnats_chaque_ia_lit_toutes_les_lecons(lectures, monkeypatch):
     par_match = {}
     vrai = roles.enqueter
     monkeypatch.setattr(roles, "enqueter", lambda role, texte, e: par_match.setdefault((role, "be9" in texte), texte) and vrai(role, texte, e))
     texte = meilleurs.analyser()
-    assert texte.count("📓 Leçons lues : 1") == 2 and set(lectures) == {*reglages.EXPERTS, "arbitre"} and len(par_match) == 8
+    assert texte.count("📓 Leçons lues : 2") == 2 and set(lectures) == {*reglages.EXPERTS, "arbitre"} and len(par_match) == 8
     for (role, anglais), lu in par_match.items():
-        assert ("consigne anglaise" in lu, "consigne italienne" in lu) == (anglais, not anglais), role
+        ailleurs = "consigne italienne" if anglais else "consigne anglaise"
+        assert "consigne anglaise" in lu and "consigne italienne" in lu, role
+        assert lu.count("[leçon de ") == 1 and lu.index("[leçon de ") < lu.index(ailleurs), role
     assert all("« LECONS »" in m[0]["content"] and "\nlecons: " in m[0]["content"] for m in lectures.values())
 
 
@@ -278,15 +331,15 @@ def oublier():
 def test_une_analyse_etudie_d_abord_les_echecs_oublies(lectures):
     oublier()
     texte = graphe.analyser(A)
-    assert "📓 Leçons lues : 1" in texte and "À savoir" not in texte
+    assert "📓 Leçons lues : 2" in texte and "À savoir" not in texte
     assert all("consigne rattrapee de a80" in lectures[r][1]["content"] for r in ("analyste", "contradicteur", "juge"))
-    assert set(autopsie.toutes()) == {"a80"} and "rattrapee" in lecons.chemin().read_text(encoding="utf-8")   # pas l'autre championnat
+    assert set(autopsie.toutes()) == {"a80", "b81"} and "rattrapee" in lecons.chemin().read_text(encoding="utf-8")
 
 
 def test_tous_les_championnats_etudie_aussi_les_echecs_oublies(lectures):
     oublier()
     texte = meilleurs.analyser()
-    assert texte.count("📓 Leçons lues : 1") == 2 and set(autopsie.toutes()) == {"a80", "b81"} and "À savoir" not in texte
+    assert texte.count("📓 Leçons lues : 2") == 2 and set(autopsie.toutes()) == {"a80", "b81"} and "À savoir" not in texte
 
 
 @pytest.mark.parametrize("ou", ["demande", "completer"])

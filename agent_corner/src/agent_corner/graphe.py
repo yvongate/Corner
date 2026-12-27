@@ -137,10 +137,12 @@ def monter(championnat, todo):
     """Ce que les IA liront sur ces matchs d'un championnat : (dossiers, erreurs).
 
     Les OUI rates pas encore etudies le sont d'abord. Une panne a cette etape n'arrete pas l'analyse."""
-    try:
-        erreurs = autopsie.rattraper(championnat)
-    except Exception as e:
-        erreurs = [f"{reglages.CHAMPIONNATS[championnat]} : leçons pas mises à jour. {alertes.expliquer(e)}"]
+    erreurs = []
+    for ligue, nom in reglages.CHAMPIONNATS.items():         # une lecon sert a tous les championnats
+        try:
+            erreurs += autopsie.rattraper(ligue)
+        except Exception as e:
+            erreurs.append(f"{nom} : leçons pas mises à jour. {alertes.expliquer(e)}")
     lg = League(championnat)
     season = lg.matches[-1]["season"]
     d = dossier.Dossier(lg, decisions.maintenant(), season)

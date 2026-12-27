@@ -41,10 +41,11 @@ Chaque OUI raté est étudié une fois : ce qui s'est passé, pourquoi, ce que l
 
 Une liste d'échecs peut rendre une IA trop méfiante. D'où ces règles :
 
-- Une IA ne lit que les leçons du championnat du match, 12 au plus, les plus proches du match d'abord. Le fichier les garde toutes.
+- Une leçon sert à tous les championnats, mais les chiffres ne se mélangent pas : les matchs semblables sont toujours comptés dans le championnat du match du jour. Une IA lit 12 leçons au plus, les plus proches du match d'abord. Le fichier les garde toutes.
 - L'autopsie choisit un **signe** connu avant le match (par exemple : l'équipe qui reçoit concède beaucoup de corners). Le programme compte combien d'anciens matchs portaient ce signe et sont quand même restés à 5 corners ou moins, puis dit si le signe est présent aujourd'hui.
 - Une leçon ne suffit jamais à refuser un match. Chaque IA doit écrire laquelle s'applique, avec des faits du dossier, ou « aucune ».
 - La malchance est notée, sans consigne.
+- Des matchs passés, refaits à l'aveugle avec les seules données d'avant ce jour-là, complètent les leçons. Ils portent la mention « rejeu de la saison » et ne comptent jamais dans le bilan.
 
 Le bilan sépare les OUI décidés avec et sans leçons. Le juge et l'arbitre lisent aussi les notes des IA, à partir de 20 matchs terminés.
 
