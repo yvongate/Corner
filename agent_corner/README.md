@@ -74,6 +74,17 @@ flowchart LR
 - Pourquoi 2 ? Sur deux saisons rejouées avec le calcul seul, les deux premiers choix du jour ont réussi à 80 % (184/231). Le 3e et le 4e ont fait 69 %, comme un match pris au hasard. C'est un indice, pas une preuve.
 - Le bilan compte ces matchs à part.
 
+## L'essai : un second calcul, pour info
+
+À chaque analyse, un second calcul répond aussi aux matchs du jour. **Il ne décide rien**, les IA ne le voient pas, et il n'utilise pas le forfait. Sa réponse s'affiche sous chaque match avec la mention « pour info seulement ».
+
+- **La différence :** le calcul actuel apprend l'importance de chaque critère (pression, classement…) dans un seul championnat, sur environ 500 matchs. L'essai l'apprend sur les quatre, sur environ 2 000 matchs. Les chiffres des équipes restent comparés à leur propre championnat.
+- **Sa réponse est enregistrée avant le coup d'envoi** et n'est jamais refaite, comme les vraies décisions. S'il tombe en panne, l'analyse continue.
+- **Le bilan compare les deux :** leurs OUI réussis, ceux où ils sont d'accord, et les derniers matchs où ils ne le sont pas.
+- **Il faut environ 200 OUI pour conclure.** À 50, le hasard seul crée environ 5 points d'écart.
+
+Rejoués sur deux saisons (1 287 matchs), les deux calculs réussissent chacun 75 % de leurs OUI. Quand ils disent OUI tous les deux, c'est 77 % (235/305), contre 71 % (184/260) quand un seul le dit. Cet écart n'est pas prouvé.
+
 ## Installer
 
 Il faut Python 3.12 ou plus. Par défaut, il faut aussi [Claude Code](https://claude.com/claude-code) installé et connecté à un compte Claude.

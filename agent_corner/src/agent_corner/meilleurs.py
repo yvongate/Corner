@@ -1,6 +1,6 @@
 """Tous les championnats d'un coup : les meilleurs OUI du calcul, etudies par scenarios.
 
-    calculer (un championnat a la fois) -> choisir -> preparer -> etudier (un match a la fois) -> repondre
+    calculer (un championnat a la fois) -> essayer -> choisir -> preparer -> etudier (un match a la fois) -> repondre
 
 Chaque championnat garde son propre calcul ; seul l'ecart a sa moyenne sert a comparer les matchs.
 Les matchs sont etudies l'un apres l'autre, le plus proche d'abord : si le forfait s'epuise,
@@ -19,7 +19,7 @@ from typing import Annotated, TypedDict
 from langgraph.graph import END, START, StateGraph
 
 from . import alertes, base, decisions, graphe, presentation, reglages
-from .calcul import prediction
+from .calcul import essai, prediction
 from .collecte import collecte, source
 from .raisonnement import scenarios
 from .raisonnement.ia import ArretIA
@@ -90,6 +90,11 @@ def calculer(etat: Journee):
     return {"a_calculer": reste, "lignes": rows, "erreurs": erreurs}
 
 
+def essayer(etat: Journee):
+    """Le second calcul repond aussi sur tous les matchs calcules, pour comparer. Il ne change pas le choix."""
+    return {"erreurs": essai.noter(etat["lignes"])}
+
+
 def oui(rows):
     return [r for r in rows if r["decision"] == "OUI" and not r["retire_le"]]
 
@@ -157,11 +162,12 @@ def repondre(etat: Journee):
 
 def construire():
     g = StateGraph(Journee)
-    for noeud in (calculer, choisir, preparer, etudier, repondre):
+    for noeud in (calculer, essayer, choisir, preparer, etudier, repondre):
         g.add_node(noeud.__name__, noeud)
     encore = lambda etat: "etudier" if etat["dossiers"] else "repondre"
     g.add_edge(START, "calculer")
-    g.add_conditional_edges("calculer", lambda etat: "calculer" if etat["a_calculer"] else "choisir", ["calculer", "choisir"])
+    g.add_conditional_edges("calculer", lambda etat: "calculer" if etat["a_calculer"] else "essayer", ["calculer", "essayer"])
+    g.add_edge("essayer", "choisir")
     g.add_edge("choisir", "preparer")
     g.add_conditional_edges("preparer", encore, ["etudier", "repondre"])
     g.add_conditional_edges("etudier", encore, ["etudier", "repondre"])

@@ -1,4 +1,4 @@
-"""Orchestration LangGraph : collecter, calculer, preparer, etudier (un par match), repondre.
+"""Orchestration LangGraph : collecter, calculer, essayer, preparer, etudier (un par match), repondre.
 
 L'etude d'un match est un second graphe :
     d'abord : un specialiste par equipe, sauf si sa fiche est a jour
@@ -13,7 +13,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import Send
 
 from . import alertes, autopsie, decisions, fiches, lecons, notes, reglages
-from .calcul import prediction
+from .calcul import essai, prediction
 from .calcul.analyse import League
 from .collecte import collecte, source
 from .presentation import REPRISE, message
@@ -126,6 +126,11 @@ def calculer(etat: Demande):
     return {"matchs": [r["match_id"] for r in prediction.predict_today(etat["championnat"], etat["maintenant"])]}
 
 
+def essayer(etat: Demande):
+    """Le second calcul repond aussi, pour comparer. Il ne change ni les matchs etudies ni les decisions."""
+    return {"erreurs": essai.noter(decisions.lignes(etat["matchs"]))}
+
+
 def preparer(etat: Demande):
     """Un dossier par OUI du calcul qui n'a pas encore de decision."""
     todo = [r for r in decisions.lignes(etat["matchs"]) if decisions.finale(r) == "NON RAISONNE"]
@@ -193,11 +198,12 @@ def repondre(etat: Demande):
 
 def construire():
     g = StateGraph(Demande)
-    for noeud in (collecter, calculer, preparer, etudier, repondre):
+    for noeud in (collecter, calculer, essayer, preparer, etudier, repondre):
         g.add_node(noeud.__name__, noeud)
     g.add_edge(START, "collecter")
     g.add_edge("collecter", "calculer")
-    g.add_edge("calculer", "preparer")
+    g.add_edge("calculer", "essayer")
+    g.add_edge("essayer", "preparer")
     g.add_conditional_edges("preparer", vers_etudes, ["etudier", "repondre"])
     g.add_edge("etudier", "repondre")
     g.add_edge("repondre", END)

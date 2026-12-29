@@ -74,6 +74,10 @@ CREATE TABLE IF NOT EXISTS choix (           -- les meilleurs matchs du jour, to
     jour TEXT NOT NULL, match_id TEXT NOT NULL,
     PRIMARY KEY (jour, match_id)
 );
+CREATE TABLE IF NOT EXISTS essais (          -- reponse du second calcul (calcul/essai.py) : pour comparer, jamais pour decider
+    match_id TEXT PRIMARY KEY, league TEXT NOT NULL, season TEXT NOT NULL,
+    proba REAL NOT NULL, seuil REAL NOT NULL, decision TEXT NOT NULL, enregistre_le TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS predictions (
     match_id TEXT PRIMARY KEY, league TEXT NOT NULL, start_time TEXT NOT NULL,
     home TEXT, away TEXT, proba REAL NOT NULL, reference REAL NOT NULL, attendu REAL,

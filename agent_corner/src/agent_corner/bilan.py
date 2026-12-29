@@ -14,6 +14,7 @@ LIMITE = 5              # 5 corners ou moins en 1re mi-temps = reussi
 OBJECTIF, VOLUME = 0.75, 50
 DERNIERS = 10
 RATES = 5
+ESSAI = 200             # OUI du calcul a attendre : a 50, le hasard seul cree environ 5 points d'ecart entre deux calculs
 
 
 def iso(quand):
@@ -45,12 +46,13 @@ def lire():
                  "total": None if r["ck1_home"] is None else r["ck1_home"] + r["ck1_away"]}
                 for r in con.execute(
                     "SELECT p.*, m.ck1_home, m.ck1_away, a.decision AS analyste, c.decision AS contradicteur, "
-                    "x.decision AS arbitre, s.decision AS scenarios "
+                    "x.decision AS arbitre, s.decision AS scenarios, e.decision AS essai, e.proba AS essai_proba "
                     "FROM predictions p LEFT JOIN matches m ON m.id=p.match_id "
                     "LEFT JOIN avis a ON a.match_id=p.match_id AND a.role='analyste' "
                     "LEFT JOIN avis c ON c.match_id=p.match_id AND c.role='contradicteur' "
                     "LEFT JOIN avis x ON x.match_id=p.match_id AND x.role='arbitre' "
                     "LEFT JOIN avis s ON s.match_id=p.match_id AND s.role='scenarios_1' "
+                    "LEFT JOIN essais e ON e.match_id=p.match_id "
                     "ORDER BY p.start_time, p.match_id")]
 
 
@@ -61,6 +63,28 @@ def taux(rows):
 
 def rates(rows):
     return [r for r in rows if r["finale"] == "OUI" and r["total"] is not None and r["total"] > LIMITE]
+
+
+def essai(rows):
+    """Le second calcul contre le calcul actuel, sans les IA, sur les seuls matchs ou les deux ont repondu."""
+    vus = [r for r in rows if r.get("essai")]
+    finis = [r for r in vus if r["total"] is not None]
+    if not vus:
+        return []
+    out = ["", "🧪 Essai : un second calcul, pour info (il ne décide rien)"]
+    if not finis:
+        return out + [f"   Pas encore de résultat, {len(vus)} match(s) en attente."]
+    actuel, second = ([r for r in finis if r[cle] == "OUI"] for cle in ("decision", "essai"))
+    out += [f"   Calcul actuel, sans les IA : {taux(actuel)}", f"   Essai : {taux(second)}",
+            f"   Les deux disent OUI : {taux([r for r in actuel if r['essai'] == 'OUI'])}"]
+    if len(actuel) < ESSAI:
+        out.append(f"   Trop tôt pour choisir : encore {ESSAI - len(actuel)} OUI du calcul actuel avant de conclure.")
+    if contraires := [r for r in finis if r["decision"] != r["essai"]]:
+        out.append(f"   Derniers matchs où ils ne sont pas d'accord ({min(RATES, len(contraires))} sur {len(contraires)})")
+        for r in contraires[:-RATES - 1:-1]:
+            out += [f"   {'✅' if r['total'] <= LIMITE else '❌'} {r['home']} - {r['away']} : {r['total']} corners",
+                    f"      actuel {r['decision']} ({100 * r['proba']:.0f} %), essai {r['essai']} ({100 * r['essai_proba']:.0f} %)"]
+    return out
 
 
 def texte(rows, erreurs=(), autopsies=None, des_ia=()):
@@ -126,6 +150,7 @@ def texte(rows, erreurs=(), autopsies=None, des_ia=()):
                        + a['raison'][:1].upper() + a['raison'][1:])
             if a["verdict"] != "MALCHANCE":
                 out.append(f"   Leçon : {a['lignes']['lecon']}")
+    out += essai(rows)
     if erreurs:
         out += ["", "⚠️ À savoir"] + [f"- {e}" for e in erreurs]
     return "\n".join(out)
