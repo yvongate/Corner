@@ -120,7 +120,7 @@ Sous Linux ou macOS : `python3.12 -m venv .venv`, `.venv/bin/python` et `cp`.
 3. Écris-lui : il te donne ton identifiant. Copie-le dans `.env`, après `TELEGRAM_UTILISATEUR=`.
 4. Envoie `/start`.
 
-Le bot n'obéit qu'à cet identifiant. Il marche tant que la fenêtre est ouverte.
+Le bot n'obéit qu'à cet identifiant. Il marche tant que la fenêtre est ouverte. Pour qu'il tourne PC éteint, voir [Héberger le bot sur Render](#héberger-le-bot-sur-render).
 
 Il t'écrit de lui-même :
 
@@ -182,15 +182,119 @@ Fournisseurs : `abonnement` (Claude Code, sans clé), `claude`, `openai`, `deeps
 
 Matchs, fiches, décisions et bilans sont dans `data/corner.db`, une base SQLite locale. Elle n'est **jamais** publiée, comme `.env`. Pense à la sauvegarder. `AGENT_CORNER_DATA` permet de la placer ailleurs.
 
-## À faire
+## Héberger le bot sur Render
 
-Le bot tourne aujourd'hui sur un PC. Pour l'héberger sur un serveur (Render, par exemple), PC éteint :
+Le bot tourne aujourd'hui sur un PC. Voici comment le faire tourner sur un serveur, PC éteint, toujours avec l'abonnement Claude.
 
-- [ ] **Installer Claude Code** sur le serveur.
-- [ ] **Créer un jeton** avec `claude setup-token`. Il dure un an et demande un forfait payant. Il se met dans les réglages secrets du serveur, jamais dans le dépôt.
-- [ ] **Adapter le code :** aujourd'hui, `raisonnement/ia.py` ignore volontairement ce jeton (`CLAUDE_CODE_OAUTH_TOKEN`).
-- [ ] **Un disque permanent**, ou une base comme PostgreSQL, pour ne pas perdre la base et les fiches à chaque redémarrage.
-- [ ] **Un service toujours allumé :** le bot doit écouter Telegram en continu.
+> Recette essayée le 1er janvier 2027 dans Docker, sur un PC : mêmes calculs que sous Windows, et rien de perdu quand le serveur est recréé. Elle n'a **pas encore été essayée sur Render**.
+
+| Ce qu'il faut | Choix | Pourquoi |
+|---|---|---|
+| Service | **Background Worker** | Il reste allumé et n'a pas besoin d'adresse web. Il n'existe pas en gratuit. |
+| Taille | **1 CPU, 2 Go** | Le bot prend jusqu'à 330 Mo, et chaque appel à Claude environ 180 Mo, avec 3 appels possibles en même temps. L'offre à 512 Mo ne suffit pas. |
+| Disque persistant | **1 Go** | Il garde la base, les fiches, les leçons et la connexion à Claude. Sans lui, tout est perdu à chaque redémarrage. |
+
+Prix vus le 1er janvier 2027 : 25 $ par mois pour le service et 0,25 $ pour le disque ([tarifs](https://render.com/pricing)). L'abonnement Claude se paie à part.
+
+**Le risque :** Flashscore n'a jamais été essayé depuis un serveur, et un site peut refuser ces adresses. L'étape 6 le dira. Dans ce cas, le bot doit rester sur un PC.
+
+### 1. Ajoute le fichier `Dockerfile`
+
+Crée-le dans `agent_corner/`, puis envoie-le sur GitHub :
+
+```dockerfile
+FROM python:3.12-slim
+
+# Claude Code : les IA du bot passent par lui, avec l'abonnement. Mettre la version du PC (claude --version).
+RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/* \
+ && curl -fsSL https://claude.ai/install.sh | bash -s 2.1.358 \
+ && ln -s /root/.local/bin/claude /usr/local/bin/claude \
+ && mkdir -p -m 0700 /root/.ssh
+
+# Seulement le code : ni .env, ni donnees.
+WORKDIR /app
+COPY pyproject.toml ./
+COPY src ./src
+RUN pip install --no-cache-dir -e .
+
+ENV PYTHONUNBUFFERED=1 DISABLE_AUTOUPDATER=1
+CMD ["python", "-m", "agent_corner", "bot"]
+```
+
+### 2. Ferme le bot du PC
+
+Deux bots avec le même jeton Telegram se bloquent l'un l'autre.
+
+### 3. Crée le service
+
+Sur [Render](https://dashboard.render.com) : **+ New**, **Background Worker**, puis ce dépôt.
+
+| Réglage | Valeur |
+|---|---|
+| Language | `Docker` |
+| Branch | `main` |
+| Region | `Frankfurt` |
+| Root Directory | `agent_corner` |
+| Taille | 1 CPU, 2 Go (`1c-2g`) |
+| Disque (dans **Advanced**) | Mount path `/var/data`, 1 Go |
+
+Variables d'environnement. Les secrets vont ici, jamais dans le dépôt :
+
+| Clé | Valeur |
+|---|---|
+| `TELEGRAM_JETON`, `TELEGRAM_UTILISATEUR` | celles de ton fichier `.env` |
+| `AGENT_CORNER_DATA` | `/var/data/corner` |
+| `CLAUDE_CONFIG_DIR` | `/var/data/claude` |
+| `TZ` | seulement pour une autre heure que celle de Greenwich, par exemple `Europe/Paris` |
+
+Une fois le service créé, mets **Auto-Deploy** sur `Off` dans **Settings**. Sinon, chaque changement envoyé sur GitHub redémarre le bot, même en pleine analyse.
+
+Au premier démarrage, le bot t'écrit que Claude n'est pas connecté. C'est normal : ne touche encore à aucun bouton.
+
+### 4. Envoie la base et les leçons
+
+Sans cette étape, le bot repart de zéro. Il retélécharge tous les matchs et refait toutes les fiches, ce qui use beaucoup de forfait.
+
+1. Crée une clé avec `ssh-keygen -t ed25519`, sauf si tu en as déjà une. Colle la ligne du fichier `.ssh\id_ed25519.pub` (dans ton dossier utilisateur) dans **Account Settings**, **SSH Public Keys**.
+2. Prends l'adresse du service : bouton **Connect**, onglet **SSH**.
+3. Depuis le dossier `agent_corner` du PC, tape ces lignes une par une. La première fois, compare l'empreinte affichée avec [celle de Render](https://render.com/docs/ssh), puis réponds `yes`.
+
+```
+sftp srv-xxxx@ssh.frankfurt.render.com
+mkdir /var/data/corner
+put data/corner.db /var/data/corner/corner.db
+put data/lecons.md /var/data/corner/lecons.md
+bye
+```
+
+### 5. Connecte Claude
+
+Dans la page **Shell** du service :
+
+```
+CLAUDE_CONFIG_DIR=/var/data/claude claude auth login
+```
+
+Ouvre le lien affiché, connecte-toi, puis colle le code dans le Shell.
+
+### 6. Redémarre et vérifie
+
+Touche **Manual Deploy**, puis **Restart service**. Sur Telegram :
+
+1. Le bot écrit « ✅ Bot démarré. Claude est connecté, jusqu'au … ».
+2. **📊 Bilan** donne les mêmes chiffres que sur le PC : la base est bien arrivée.
+3. Un bouton de championnat répond : Flashscore accepte le serveur.
+
+### Ensuite
+
+| Besoin | Que faire |
+|---|---|
+| Changer le code | Envoie-le sur GitHub. Puis, quand le bot ne travaille pas : **Manual Deploy**, **Deploy latest commit**. |
+| Renouveler Claude | La connexion dure environ 30 jours. Le bot prévient 10 jours avant la fin : refais l'étape 5. |
+| Garder une copie | De temps en temps, quand le bot ne travaille pas : `get /var/data/corner/corner.db` dans `sftp`. Render garde aussi une image du disque par jour, pendant 7 jours. |
+| Revenir au PC | Récupère `corner.db` et `lecons.md` avec `sftp`, remets-les dans `data/`, suspends le service, puis lance `lancer_bot.bat`. |
+
+**À améliorer plus tard :** un jeton créé avec `claude setup-token` dure un an au lieu de 30 jours. Mais `raisonnement/ia.py` l'ignore volontairement (`CLAUDE_CODE_OAUTH_TOKEN`) : il faut d'abord adapter le code.
 
 Le forfait convient à un usage individuel. Pour ouvrir le bot à d'autres personnes, il faut une clé API, facturée à l'usage ([conditions](https://code.claude.com/docs/en/legal-and-compliance)).
 
