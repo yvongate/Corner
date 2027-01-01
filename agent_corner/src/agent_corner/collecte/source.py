@@ -29,12 +29,15 @@ def season_links(league, seasons):
 
 
 def results(link):
-    """(saison, tous les matchs termines)"""
+    """(saison, tous les matchs termines)
+
+    On s'arrete au nombre de matchs annonce, pas au nombre de pages : les pages n'ont pas toutes la meme taille."""
     ref, page, seen = _r.resolve_tournament(link), 1, {}
     while True:
         r = _t.get_results(ref, page=page)
+        avant, total = len(seen), r["pagination"].get("total_count")
         seen.update((m["id"], m) for m in r["matches"])
-        if not r["matches"] or page >= (r["pagination"].get("total_pages") or 1):
+        if len(seen) == avant or (total and len(seen) >= total):
             return r["season"], list(seen.values())
         page += 1
 
@@ -103,4 +106,6 @@ def absents(match_id):
 
 
 def fixtures(league):
-    return sorted(_t.get_fixtures(_ref(league))["matches"], key=lambda m: m["start_time"])
+    """Les prochains matchs, chacun avec sa saison : le 1er jour, la base ne connait encore que la saison d'avant."""
+    r = _t.get_fixtures(_ref(league))
+    return sorted(({**m, "season": r["season"]} for m in r["matches"]), key=lambda m: m["start_time"])

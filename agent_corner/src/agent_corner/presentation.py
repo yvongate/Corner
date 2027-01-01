@@ -25,7 +25,8 @@ def meilleurs(rows, details, joues, autres, erreurs, arret, fuseau):
     if joues:
         out.append(f"{joues} match(s) à venir calculé(s), {len(rows)} retenu(s)")
     if not rows:
-        out += ["", "Aucun OUI du calcul aujourd'hui : rien à étudier." if joues else "Aucun match à venir aujourd'hui."]
+        out += ["", "Aucun OUI du calcul aujourd'hui : rien à étudier." if joues else
+                f"Aucun match {'calculé' if erreurs else 'à venir'} aujourd'hui."]
     out += groupes(rows, fuseau, details)
     if autres:
         out += ["", f"{autres} autre(s) OUI du calcul non étudié(s) : touche leur championnat pour les voir."]

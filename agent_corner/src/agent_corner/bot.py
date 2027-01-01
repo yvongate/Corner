@@ -14,6 +14,7 @@ from telegram.error import Conflict, InvalidToken, TelegramError
 from telegram.ext import Application, CallbackQueryHandler, MessageHandler, filters
 
 from . import alertes, base, bilan, decisions, graphe, meilleurs, mise_a_jour, reglages
+from .calcul.prediction import SaisonJeune
 
 log = logging.getLogger(__name__)
 LIMITE = 4000         # Telegram refuse un message de plus de 4096 caracteres
@@ -105,6 +106,9 @@ async def choix(update, context):
             dire("je télécharge les derniers matchs…")
             texte = await asyncio.to_thread(graphe.analyser, q.data, suivi=dire)
         etat = "terminee"
+        await montrer(suivi, f"✔️ {nom} : terminé.")
+    except SaisonJeune as e:
+        etat, texte = "terminee", f"🌱 {e}"
         await montrer(suivi, f"✔️ {nom} : terminé.")
     except Exception as e:
         log.error("%s : %s", nom, type(e).__name__)

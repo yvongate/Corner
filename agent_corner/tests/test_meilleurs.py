@@ -209,6 +209,30 @@ def test_une_panne_n_arrete_ni_les_championnats_ni_les_matchs(monde, monkeypatch
     assert [decisions.finale(r) for r in decisions.lignes(["b1", "b2"])] == ["NON RAISONNE", "OUI"]
 
 
+def test_un_championnat_qui_commence_n_est_pas_en_panne(monde, monkeypatch):
+    monde.ajouter(A, "a1", .80)
+    monde.ajouter(B, "b1", .80)
+    predire = meilleurs.prediction.predict_today
+
+    def jeune(ligue, now):
+        if ligue == A:
+            raise meilleurs.prediction.SaisonJeune("Serie A : saison trop jeune")
+        return predire(ligue, now)
+    monkeypatch.setattr(meilleurs.prediction, "predict_today", jeune)
+    texte = monde.analyser()
+    assert "- Serie A : saison trop jeune" in texte and "impossible" not in texte and etudies(monde) == ["b1"]
+
+
+def test_seulement_des_championnats_qui_commencent(monde, monkeypatch):
+    """Il y a des matchs aujourd'hui, mais aucun calcul : ne pas dire « aucun match à venir »."""
+    def jeune(ligue, now):
+        raise meilleurs.prediction.SaisonJeune("Serie A : saison trop jeune")
+    monde.ajouter(A, "a1", .80)
+    monkeypatch.setattr(meilleurs.prediction, "predict_today", jeune)
+    texte = monde.analyser()
+    assert "Aucun match calculé aujourd'hui." in texte and "saison trop jeune" in texte and not monde.appels
+
+
 def test_un_match_trop_proche_n_est_pas_choisi(monde):
     monde.ajouter(A, "proche", .85, h=.05)
     monde.ajouter(A, "a1", .80)

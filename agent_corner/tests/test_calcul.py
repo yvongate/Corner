@@ -1,16 +1,18 @@
+from contextlib import closing
 from datetime import datetime, timedelta, timezone
 
 import pytest
 
 from agent_corner import base, reglages
 from agent_corner.calcul import affiche, modele, prediction
+from agent_corner.collecte import source
 
 PARIS = timezone(timedelta(hours=1))
 NOW = datetime(2026, 12, 27, 12, 0, tzinfo=PARIS)
 
 
-def game(id, when, home="A", away="B"):
-    return {"id": id, "start_time": when, "home": {"id": home, "name": home}, "away": {"id": away, "name": away}}
+def game(id, when, home="A", away="B", season="2026/2027"):
+    return {"id": id, "start_time": when, "season": season, "home": {"id": home, "name": home}, "away": {"id": away, "name": away}}
 
 
 def test_seulement_les_matchs_du_jour_pas_commences():
@@ -61,6 +63,23 @@ def test_une_prediction_nest_jamais_recalculee(league, monkeypatch):
 def test_aucun_match_aujourdhui(league, monkeypatch):
     monkeypatch.setattr(prediction.source, "fixtures", lambda _: [game("x", "2026-12-29T20:00:00Z")])
     assert prediction.predict_today(league, NOW) == []
+
+
+def test_premier_jour_d_une_saison(league, monkeypatch):
+    """La base ne connait que la saison d'avant : ni son seuil ni ses 12 matchs par equipe ne comptent."""
+    monkeypatch.setattr(prediction.source, "fixtures", lambda _: [game("x", "2026-12-27T20:00:00Z", season="2027/2028")])
+    monkeypatch.setattr(modele, "predict", lambda *_: {"proba": 0.90, "reference": 0.7, "attendu": 3.0})
+    with pytest.raises(prediction.SaisonJeune, match=r"^Serie A : saison trop jeune, 0 match\(s\) joué\(s\)\. .*50 environ.*10 chacune\.$"):
+        prediction.predict_today(league, NOW)
+    with closing(base.connect()) as con:
+        assert not con.execute("SELECT 1 FROM predictions").fetchone()
+
+
+def test_la_saison_vient_du_calendrier(monkeypatch):
+    monkeypatch.setattr(source._r, "resolve_tournament", lambda link: link)
+    monkeypatch.setattr(source._t, "get_fixtures", lambda ref: {"season": "2027", "matches": [
+        {"id": "b", "start_time": "2027-01-25"}, {"id": "a", "start_time": "2027-01-24"}]})
+    assert [(m["id"], m["season"]) for m in source.fixtures("argentina/liga-profesional")] == [("a", "2027"), ("b", "2027")]
 
 
 def test_types_d_affiche():

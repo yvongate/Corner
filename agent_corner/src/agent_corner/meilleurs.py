@@ -87,6 +87,8 @@ def calculer(etat: Journee):
             if n := collecte.run(ligue):
                 erreurs.append(f"{nom} : {n} match(s) déjà joué(s) non téléchargé(s)")
             rows = prediction.predict_today(ligue, etat["maintenant"])
+    except prediction.SaisonJeune as e:
+        erreurs.append(str(e))
     except Exception as e:           # un championnat en panne n'arrete pas les autres
         erreurs.append(f"{nom} : calcul impossible. {alertes.expliquer(e)}")
     return {"a_calculer": reste, "lignes": rows, "erreurs": erreurs}

@@ -83,6 +83,15 @@ def test_un_echec_est_annonce_puis_on_peut_redemander(monde, monkeypatch):
     assert demandes() == [("italy/serie-a", "en echec")] and not monde.context.bot_data["en_cours"]
 
 
+def test_saison_trop_jeune_n_est_pas_un_echec(monde, monkeypatch):
+    def jeune(league, suivi):
+        raise bot.SaisonJeune("Serie A : saison trop jeune")
+    monkeypatch.setattr(bot.graphe, "analyser", jeune)
+    u = touche()
+    asyncio.run(bot.choix(u, monde.context))
+    assert textes(u)[-1] == "🌱 Serie A : saison trop jeune" and demandes() == [("italy/serie-a", "terminee")]
+
+
 def test_long_message_coupe_entre_deux_lignes():
     texte = "\n".join(f"ligne {n} " + "x" * 90 for n in range(100))
     parties = bot.morceaux(texte)

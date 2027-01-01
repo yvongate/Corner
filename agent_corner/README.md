@@ -30,6 +30,7 @@ flowchart LR
 - **Rien d'oublié :** le programme liste les titulaires annoncés absents et les chiffres défavorables du match. Une IA qui en oublie un doit refaire sa réponse.
 - **OUI** demande l'accord du calcul **et** du raisonnement. Une panne ne donne jamais un OUI.
 - Chaque décision est enregistrée avant le coup d'envoi et n'est jamais refaite.
+- **Début de saison :** pas de réponse avant environ 50 matchs joués dans le championnat, puis JE PASSE tant qu'une équipe a joué moins de 10 matchs. Sur 19 championnats rejoués, les OUI donnés plus tôt ne valaient presque pas mieux que les JE PASSE (71 % contre 68 %).
 - **Bilan :** taux de réussite réel, autopsie de chaque OUI raté, et notes de chaque IA (décisions justes, confiance annoncée contre réalité).
 - **Leçons :** voir ci-dessous.
 
