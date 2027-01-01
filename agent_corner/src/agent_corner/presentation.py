@@ -1,10 +1,14 @@
 """La reponse envoyee a l'utilisateur, en texte simple."""
+import math
 from datetime import datetime
 
 from . import reglages
-from .decisions import finale
+from .decisions import FORT, ecart, finale, fort
 
-TITRES = (("OUI", "✅ OUI"), ("JE PASSE", "⛔ JE PASSE"), ("NON RAISONNE", "⏳ NON RAISONNÉ (ce n'est pas un OUI)"))
+TITRES = (("FORT", "⭐ OUI FORT (réussit environ 8 fois sur 10)"), ("OUI", "✅ OUI (réussit environ 3 fois sur 4)"),
+          ("JE PASSE", "⛔ JE PASSE"), ("NON RAISONNE", "⏳ NON RAISONNÉ (ce n'est pas un OUI)"))
+LEGENDE = ("ℹ️ Les points disent de combien un match dépasse la moyenne de son championnat. "
+           f"À partir de +{100 * FORT:.0f}, c'est un OUI FORT.")
 
 
 REPRISE = "Les matchs non raisonnés seront repris si tu redemandes avant leur coup d'envoi."
@@ -39,17 +43,25 @@ def a_savoir(erreurs):
     return ["", "⚠️ À savoir"] + [f"- {e}" for e in dict.fromkeys(erreurs)] if erreurs else []
 
 
+def points(r):
+    """« +9 points ». Arrondi vers le bas : un OUI ordinaire n'affiche jamais la barre des OUI forts."""
+    n = math.floor(round(100 * ecart(r), 4))
+    return f"{n:+d} point{'s' if abs(n) > 1 else ''}"
+
+
 def groupes(rows, fuseau, details=None):
-    """Les matchs ranges par decision ; avec `details`, chaque match porte aussi son championnat et ses scenarios."""
+    """Les matchs ranges par decision, les OUI forts d'abord ; avec `details`, chaque match porte aussi son championnat et
+    ses scenarios."""
     out = []
     for cle, titre in TITRES:
-        groupe = [r for r in rows if finale(r) == cle]
+        groupe = [r for r in rows if ("FORT" if fort(r) else finale(r)) == cle]
         if groupe:
             out += ["", titre]
         for r in groupe:
             heure = datetime.fromisoformat(r["start_time"].replace("Z", "+00:00")).astimezone(fuseau).strftime("%H:%M")
             ligue = "" if details is None else f"{reglages.CHAMPIONNATS[r['league']]}, "
-            out.append(f"{heure}  {r['home']} - {r['away']} ({ligue}calcul {100 * r['proba']:.0f} %)")
+            dessus = f", {points(r)}" if cle in ("FORT", "OUI") else ""
+            out.append(f"{heure}  {r['home']} - {r['away']} ({ligue}calcul {100 * r['proba']:.0f} %{dessus})")
             if cle != "NON RAISONNE":
                 out.append(f"   {r['raison_retrait'] or r['avis_raison'] or 'calcul : ' + r['motif']}")
                 out += [f"   {x}" for x in (details or {}).get(r["match_id"], ())]
@@ -57,4 +69,4 @@ def groupes(rows, fuseau, details=None):
                     out.append(f"   📓 Leçons lues : {r['lecons']}")
             if r["essai"]:
                 out.append(f"   🧪 Essai, pour info seulement : {r['essai']} ({100 * r['essai_proba']:.0f} %)")
-    return out
+    return out + (["", LEGENDE] if any(finale(r) == "OUI" for r in rows) else [])

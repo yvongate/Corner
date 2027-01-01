@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from agent_corner import base, decisions, fiches, graphe, reglages
+from agent_corner import base, decisions, fiches, graphe, presentation, reglages
 from agent_corner.raisonnement import equipe, roles
 from agent_corner.raisonnement.ia import ConnexionPerdue, LimiteForfait
 
@@ -94,7 +94,23 @@ def test_accord_sans_juge(ia):
     texte = graphe.analyser(LIGUE)
     assert resultat() == {"m1": "OUI", "m2": "OUI", "m3": "JE PASSE"}
     assert roles_appeles(ia, "m1") == ["analyste", "contradicteur", "specialiste", "specialiste"]
-    assert "✅ OUI" in texte and "raison analyste" in texte
+    assert "⭐ OUI FORT" in texte and "m1 - X (calcul 80 %, +10 points)" in texte and "raison analyste" in texte
+
+
+def test_les_oui_forts_d_abord():
+    """Fort a partir de 7 points de plus que la moyenne du championnat, et seulement si les IA gardent le match."""
+    def ligne(nom, proba, avis="GARDER"):
+        return {"match_id": nom, "home": nom, "away": "X", "league": LIGUE, "start_time": PLUS_TARD, "proba": proba, "reference": .7, "decision": "OUI",
+                "avis": avis, "avis_raison": "raison", "retire_le": None, "raison_retrait": None, "motif": "", "lecons": None, "essai": None}
+    rows = [ligne("juste_dessous", .7699), ligne("juste_fort", .77), ligne("refuse", .8, "PASSER"), ligne("attente", .8, None)]
+    texte = presentation.message(LIGUE, rows, [], timezone.utc)
+    forts, ordinaires, refuses, attente = (texte.split(titre)[1].split("\n\n")[0] for _, titre in presentation.TITRES)
+    assert "juste_fort - X (calcul 77 %, +7 points)" in forts and "juste_dessous - X (calcul 77 %, +6 points)" in ordinaires
+    assert "refuse - X (calcul 80 %)" in refuses and "attente - X (calcul 80 %)" in attente
+    assert texte.index("OUI FORT (") < texte.index("✅ OUI (") and texte.count(" - X ") == 4 and texte.endswith(presentation.LEGENDE)
+    assert "+7, c'est un OUI FORT" in presentation.LEGENDE and presentation.LEGENDE not in presentation.message(LIGUE, rows[2:], [], timezone.utc)
+    assert [presentation.points({"proba": p, "reference": .7}) for p in (.75, .71, .7, .68)] == ["+5 points", "+1 point", "+0 point", "-2 points"]
+
 
 
 def test_les_deux_disent_passer(ia):

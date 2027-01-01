@@ -21,7 +21,7 @@ Tu ne décides pas s'il faut garder ce match. Tu décris les 1res mi-temps possi
 ## Réponse
 Exactement ces 9 lignes, en français, dans cet ordre. Chacune tient sur une seule ligne. Rien avant, rien après, pas de mise en forme.
 
-absents: chaque titulaire habituel annoncé absent ou incertain, par son nom, et ce que cela change pour les corners de la 1re mi-temps ; ou « aucun »
+absents: chaque titulaire habituel annoncé absent ou incertain, par son nom, et ce que cela change pour les corners de la 1re mi-temps ; ou « aucun », ou « non publiés »
 lecons: la leçon qui s'applique vraiment à ce match, avec les faits du dossier qui le montrent ; ou « aucune », et pourquoi en quelques mots
 defavorables: D1 ta réponse ; D2 ta réponse… : pour chaque code de la ligne CHIFFRES DEFAVORABLES, dis si la cause peut se répéter aujourd'hui ; ou « aucun »
 ferme: chance | corners de l'équipe qui reçoit | corners du visiteur | les faits qui expliquent cette chance et ces corners

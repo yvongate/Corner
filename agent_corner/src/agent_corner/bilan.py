@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 
 from . import alertes, autopsie, base, lecons, notes, reglages
 from .collecte import collecte
-from .decisions import finale
+from .decisions import finale, fort
 
 LIMITE = 5              # 5 corners ou moins en 1re mi-temps = reussi
 OBJECTIF, VOLUME = 0.75, 50
@@ -40,9 +40,10 @@ def actualiser(maintenant=None):
 
 
 def lire():
-    """Predictions avec leur decision, leur total de corners (None = pas encore connu) et l'avis de l'analyste."""
+    """Predictions avec leur decision, si c'est un OUI fort, leur total de corners (None = pas encore connu) et l'avis
+    de l'analyste."""
     with closing(base.connect()) as con:
-        return [{**dict(r), "finale": finale(r), "corners": f"{r['ck1_home']}-{r['ck1_away']}",
+        return [{**dict(r), "finale": finale(r), "fort": fort(r), "corners": f"{r['ck1_home']}-{r['ck1_away']}",
                  "total": None if r["ck1_home"] is None else r["ck1_home"] + r["ck1_away"]}
                 for r in con.execute(
                     "SELECT p.*, m.ck1_home, m.ck1_away, a.decision AS analyste, c.decision AS contradicteur, "
@@ -98,6 +99,10 @@ def texte(rows, erreurs=(), autopsies=None, des_ia=()):
         out.append("Aucun OUI terminé pour le moment.")
     else:
         out.append(f"✅ OUI réussis : {taux(oui)}")
+        if forts := [r for r in oui if r.get("fort")]:
+            out.append(f"   ⭐ OUI forts : {taux(forts)}")
+            if autres := [r for r in oui if not r.get("fort")]:
+                out.append(f"   Autres OUI : {taux(autres)}")
         ligues = defaultdict(list)
         for r in oui:
             ligues[r["league"]].append(r)
@@ -140,7 +145,7 @@ def texte(rows, erreurs=(), autopsies=None, des_ia=()):
         for r in oui[:-DERNIERS - 1:-1]:
             jour = f"{r['start_time'][8:10]}/{r['start_time'][5:7]}"
             out.append(f"{'✅' if r['total'] <= LIMITE else '❌'} {jour} {r['home']} - {r['away']} : "
-                       f"{r['total']} corners ({r['corners']})")
+                       f"{r['total']} corners ({r['corners']}){' ⭐' if r.get('fort') else ''}")
     vues = [(r, autopsies[r["match_id"]]) for r in rates(rows) if r["match_id"] in (autopsies or {})]
     if vues:
         compte = [(nom, sum(a["verdict"] == v for _, a in vues)) for v, nom in lecons.VERDICTS.items()]

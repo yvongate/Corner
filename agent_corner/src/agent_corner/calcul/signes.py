@@ -51,7 +51,7 @@ def lire(texte):
 
 def present(signe, signes):
     """Vrai si un match, decrit par `signes`, porte ce signe."""
-    return bool(signes) and all(signes[cote][nom] == valeur for (cote, nom), valeur in signe.items())
+    return bool(signes) and all(signes[cote].get(nom) == valeur for (cote, nom), valeur in signe.items())
 
 
 def ecrire(signe):
@@ -106,15 +106,18 @@ class Signes:
     def match(self, m, absents=None):
         """[signes de l'equipe qui recoit, signes du visiteur], ou None en debut de saison.
 
-        `absents` : identifiants des absents annonces de chaque equipe ; par defaut, ceux de la base."""
+        `absents` : identifiants des absents annonces de chaque equipe ; par defaut, ceux de la base. S'il n'y en a aucun des
+        deux cotes, la source n'a rien publie : le signe « absents » n'est pas donne."""
         profils = self.profils(m["start_time"], m["season"])
         if any(m[f"{s}_id"] not in profils for s in SIDES):
             return None
-        out = []
-        for i, s in enumerate(SIDES):
-            partis = {a["player_id"] for a in self.lg.absents.get((m["id"], s), ())} if absents is None else set(absents[i])
-            habituels = self.lg.usual(m[f"{s}_id"], m["start_time"], m["season"])["eleven"]
-            out.append({**profils[m[f"{s}_id"]], "absents": VALEURS["absents"][len(partis & set(habituels)) < PLUSIEURS]})
+        if absents is None:
+            absents = [[a["player_id"] for a in self.lg.absents.get((m["id"], s), ())] for s in SIDES]
+        out = [dict(profils[m[f"{s}_id"]]) for s in SIDES]
+        if any(absents):
+            for i, s in enumerate(SIDES):
+                habituels = self.lg.usual(m[f"{s}_id"], m["start_time"], m["season"])["eleven"]
+                out[i]["absents"] = VALEURS["absents"][len(set(absents[i]) & set(habituels)) < PLUSIEURS]
         return out
 
     @cached_property

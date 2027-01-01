@@ -1,6 +1,7 @@
 """Les lecons, les notes des IA et la mise a jour, sur deux petits championnats inventes. Ni reseau ni IA."""
 import asyncio
 import json
+import re
 import sqlite3
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
@@ -82,6 +83,21 @@ def test_absents_comptes_parmi_les_titulaires_habituels(ligues):
     assert lire("p1", "p2") == "plusieurs" and lire("p1", "remplacant") == "peu"
 
 
+def test_absents_non_publies_dits_inconnus(ligues):
+    """Aucun absent des deux cotes : la source n'a rien publie, et personne ne doit croire l'equipe au complet."""
+    lg = League(A)
+    lg.usual = lambda *a: {"n": 8, "eleven": {"p1": "Un", "p2": "Deux"}, "system": "4-4-2", "coach": "C"}
+    d, p, m = graphe.dossier.Dossier(lg, "2027", "s"), {"proba": .7, "reference": .7, "attendu": 4}, demain("a", 9, 0)
+    dit = lambda *absents: re.findall("annonces absents: (.*)", d.match(m, p, absents))
+    autre, un = ("x", "Autre", "Injury", 0), ("p1", "Un", "Injury", 1)
+    assert dit([], []) == ["non publies"] * 2 and dit([autre], []) == ["aucun"] * 2
+    assert dit([], [un]) == ["aucun", "Un [?, Injury, incertain]"] and graphe.dossier.a_traiter(d.match(m, p, ([], [])))[0] == []
+    sans, avec = (signes.Signes(lg).match(m, x) for x in ([(), ()], [("x",), ()]))
+    assert "absents" not in sans[0] and avec[0] == {**sans[0], "absents": "peu"}
+    assert signes.present({(0, "absents"): "peu"}, avec) and not signes.present({(0, "absents"): "peu"}, sans)
+    assert all("« non publiés »" in roles.CONSIGNES[x] for x in ("analyste", "contradicteur", "scenarios")) and "« non publies »" in roles.CONSIGNES["dossier"]
+
+
 def test_compte_des_matchs_semblables(ligues):
     s = signes.Signes(League(A))
     signe = signes.lire(SIGNE)
@@ -137,9 +153,20 @@ def test_une_lecon_sert_partout_mais_les_chiffres_restent_du_championnat_du_jour
 
 def test_signe_d_une_lecon_dans_le_match_du_jour(ligues):
     rate("a80", A)
-    texte, _ = lecons.Lecons(League(A)).pour(demain("a", 9, 0), [(), ()])
-    assert "signe présent dans le match d'aujourd'hui : OUI" in texte and "matchs semblables" in texte
-    assert "aujourd'hui : NON" in lecons.Lecons(League(A)).pour(demain("a", 0, 9), [(), ()])[0]
+    memoire = lecons.Lecons(League(A))
+    entiere, courte = (memoire.pour(demain("a", *x), [(), ()])[0] for x in ((9, 0), (0, 9)))
+    histoire = ("deroulement a80", "origine a80", "signes a80", "avis a80", "matchs semblables")
+    assert "signe présent dans le match d'aujourd'hui : OUI" in entiere and all(x in entiere for x in histoire)
+    assert "aujourd'hui : NON" in courte and not any(x in courte for x in histoire)
+    assert all("LEÇON : regarder les centres" in x and "signe : équipe qui reçoit" in x for x in (entiere, courte))
+
+
+def test_une_lecon_sans_signe_reste_entiere(ligues):
+    """Le programme ne peut pas dire si elle concerne le match du jour : l'IA en juge."""
+    rate("a80", A, signe="aucun")
+    memoire = lecons.Lecons(League(A))
+    assert "origine a80" in memoire.pour(demain("a", 0, 9), [(), ()])[0]
+    assert "origine a80" in "".join(memoire.ecrire(memoire.vues[0], None, True))      # debut de saison : signes du jour inconnus
 
 
 def test_aucun_echec_aucune_lecon(ligues):
@@ -282,7 +309,8 @@ def test_donnees_manquantes_annoncees_aux_ia(ligues):
     lg = League(A)
     d = SimpleNamespace(lg=lg, cut="2027", season="s")
     sans = graphe.dossier.Dossier.trous(d, demain("a", 9, 0))
-    assert "ae9 : minutes des corners inconnues pour 18 match(s) sur 18, dont 18 sans aucun commentaire" in sans[0] and "| ae0" in sans[0]
+    assert "ae9 : minutes des corners inconnues pour 18 match(s) sur 18, dont 18 sans aucun commentaire" in sans[0]
+    assert "| ae0 : minutes des corners inconnues pour 15 match(s) sur 18, dont 15 sans" in sans[0]    # trois 0-0 : rien a dater
     lg.corners_ok = lambda m: True
     assert graphe.dossier.Dossier.trous(d, demain("a", 9, 0)) == []
 
@@ -351,7 +379,7 @@ def test_un_echec_impossible_a_etudier_n_arrete_pas_l_analyse(lectures, monkeypa
     oublier()
     monkeypatch.setattr(autopsie, ou, lambda *a: 1 / 0)
     texte = graphe.analyser(A)
-    assert "✅ OUI" in texte and "Leçons lues" not in texte and "1 OUI raté(s) pas encore étudié(s)" in texte
+    assert "⭐ OUI FORT" in texte and "Leçons lues" not in texte and "1 OUI raté(s) pas encore étudié(s)" in texte
 
 
 def test_rien_a_rattraper_aucun_appel(lectures):

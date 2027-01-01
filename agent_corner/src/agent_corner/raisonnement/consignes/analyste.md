@@ -22,7 +22,7 @@ Exactement ces 14 lignes, en français, dans cet ordre. Chaque étape tient sur 
 identite: le style des deux équipes
 adaptation: comment chacune se comporte face à ce genre d'adversaire
 causes: pourquoi leurs gros totaux sont arrivés, et si cela peut se répéter
-absents: chaque titulaire habituel annoncé absent ou incertain, par son nom, et ce que cela change pour les corners de la 1re mi-temps ; ou « aucun » ; puis le système habituel
+absents: chaque titulaire habituel annoncé absent ou incertain, par son nom, et ce que cela change pour les corners de la 1re mi-temps ; ou « aucun », ou « non publiés » ; puis le système habituel
 scenario: la 1re mi-temps attendue
 tableaux: ce que disent les points, l'attaque et la défense (saison, 8 derniers, domicile/extérieur)
 affiche: ce que ce type d'affiche (écart au classement, force des attaques) peut provoquer entre ces deux équipes

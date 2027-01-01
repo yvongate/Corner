@@ -6,7 +6,7 @@ Tu reçois ce qui était connu avant le match (dossier, fiches des équipes, avi
 - Le piège est de tout trouver évident après coup. Un signe ne compte que s'il était écrit **avant** le match, qu'il était solide, et qu'il annonçait vraiment beaucoup de corners.
 - Même une bonne décision rate environ une fois sur quatre. MALCHANCE est une réponse normale.
 - Regarde d'où viennent les corners : jeu habituel des équipes, série rapide, carton rouge, but précoce, blessure, temps additionnel.
-- Ta leçon sera lue avant chaque prochaine décision de ce championnat. Écris-la pour **d'autres matchs du même genre** : une situation reconnaissable avant le coup d'envoi, puis ce qu'il faut vérifier. Ne demande jamais de refuser tous les matchs de ce genre.
+- Ta leçon sera lue avant chaque prochaine décision, dans tous les championnats. Écris-la pour **d'autres matchs du même genre** : une situation reconnaissable avant le coup d'envoi, puis ce qu'il faut vérifier. Ne demande jamais de refuser tous les matchs de ce genre.
 - Dis si le total a dépassé la limite d'un seul corner ou nettement.
 - Sers-toi seulement des données fournies. Si la cause n'est pas visible, dis-le.
 
@@ -16,7 +16,7 @@ Le programme comptera combien d'anciens matchs portaient le même signe. Choisis
 Exemple : recoit: concede=beaucoup | visite: pression=forte
 
 - « recoit » : l'équipe à domicile. « visite » : l'autre. Une seule des deux suffit.
-- place : classement ; attaque : buts marqués ; obtient et concede : corners de 1re mi-temps ; pression et subit : pression exercée et subie ; absents : titulaires habituels annoncés absents (plusieurs = 2 ou plus).
+- place : classement ; attaque : buts marqués ; obtient et concede : corners de 1re mi-temps ; pression et subit : pression exercée et subie ; absents : titulaires habituels annoncés absents (plusieurs = 2 ou plus ; pas donné si la source n'a rien publié).
 
 ## Verdict
 - **PREVISIBLE** : des signes solides étaient dans les données d'avant le match et les analystes les ont manqués ou mal pesés.

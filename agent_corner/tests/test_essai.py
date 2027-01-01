@@ -139,7 +139,7 @@ def test_message_pour_info(ligues):
     decisions.trancher("contre", {"decision": "GARDER", "raison": "calme"})
     rows = decisions.lignes(["contre", "sans"])
     texte = presentation.message(A, rows, [], timezone.utc)
-    assert "✅ OUI" in texte and "⛔" not in texte                         # la reponse de l'essai ne change pas la decision
+    assert "⭐ OUI FORT" in texte and "⛔" not in texte                         # la reponse de l'essai ne change pas la decision
     assert texte.count("🧪 Essai, pour info seulement") == 1 and "🧪 Essai, pour info seulement : JE PASSE (69 %)" in texte
     assert "JE PASSE (69 %)" in presentation.meilleurs(rows, {}, 2, 0, [], None, timezone.utc)
 

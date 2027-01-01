@@ -21,7 +21,7 @@ affiche: le danger propre à cette affiche : grosse attaque contre une équipe d
 danger: le scénario le plus crédible vers 6 corners ou plus
 preuves: les faits du dossier qui le soutiennent
 repetition: pourquoi il peut se répéter aujourd'hui, ou non
-absents: chaque titulaire habituel annoncé absent ou incertain, par son nom, et ce que cela change pour les corners de la 1re mi-temps ; ou « aucun »
+absents: chaque titulaire habituel annoncé absent ou incertain, par son nom, et ce que cela change pour les corners de la 1re mi-temps ; ou « aucun », ou « non publiés »
 lecons: la leçon qui s'applique vraiment à ce match, avec les faits du dossier qui le montrent ; ou « aucune », et pourquoi en quelques mots
 defavorables: D1 ta réponse ; D2 ta réponse… : pour chaque code de la ligne CHIFFRES DEFAVORABLES, dis si la cause peut se répéter aujourd'hui ; ou « aucun »
 limites: ce qui le contredit

@@ -78,7 +78,9 @@ class Lecons:
         return signes.lire(r["autopsie"]["lignes"].get("signe", "aucun"))
 
     def ecrire(self, r, du_jour=None, aujourd_hui=False):
-        """Une lecon ; `aujourd_hui` ajoute si son signe est present dans le match du jour, decrit par `du_jour`."""
+        """Une lecon ; `aujourd_hui` dit si son signe est present dans le match du jour, decrit par `du_jour`.
+
+        S'il ne l'est pas, il reste la consigne et le signe : l'histoire du match rate ne servirait qu'a allonger la lecture."""
         a = r["autopsie"]
         titre = (f"{r['start_time'][8:10]}/{r['start_time'][5:7]} {r['home']} - {r['away']} : {r['total']} corners "
                  f"({r['ck1_home']}-{r['ck1_away']}), {VERDICTS[a['verdict']]}"
@@ -86,16 +88,19 @@ class Lecons:
                  + (" [rejeu de la saison]" if r.get("rejeu") else ""))
         if not utile(a):
             return [f"{titre}. {a['raison'].rstrip('. ')}. Rien à changer."]
-        out = [titre] + [f"   {nom} : {a['lignes'][cle]}" for cle, nom in LIGNES]
-        if not (signe := self.signe(r)):
+        signe = self.signe(r)
+        manque = bool(signe) and aujourd_hui and not signes.present(signe, du_jour)
+        out = [titre] + [f"   {nom} : {a['lignes'][cle]}" for cle, nom in LIGNES if cle == "lecon" or not manque]
+        if not signe:
             return out + ["   signe : aucun que le programme sache compter"]
-        bons, n, tous_bons, tous = self.signes.compter(signe, r["match_id"])
         out.append(f"   signe : {signes.ecrire(signe)}")
-        out.append("   matchs semblables dans ce championnat, 2 saisons : " + (
-            f"{bons}/{n} à 5 corners ou moins ({100 * bons / n:.0f} %), d'habitude {100 * tous_bons / tous:.0f} % : "
-            f"{signes.juger(bons, n, tous_bons, tous)}" if n else "aucun"))
+        if not manque:
+            bons, n, tous_bons, tous = self.signes.compter(signe, r["match_id"])
+            out.append("   matchs semblables dans ce championnat, 2 saisons : " + (
+                f"{bons}/{n} à 5 corners ou moins ({100 * bons / n:.0f} %), d'habitude {100 * tous_bons / tous:.0f} % : "
+                f"{signes.juger(bons, n, tous_bons, tous)}" if n else "aucun"))
         if aujourd_hui:
-            out.append(f"   signe présent dans le match d'aujourd'hui : {'OUI' if signes.present(signe, du_jour) else 'NON'}")
+            out.append(f"   signe présent dans le match d'aujourd'hui : {'NON' if manque else 'OUI'}")
         return out
 
     def pour(self, m, absents):

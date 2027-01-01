@@ -27,14 +27,26 @@ flowchart LR
 - **Calcul :** probabilité tirée de la saison en cours et de la précédente. Il retient environ un match sur trois.
 - **Spécialiste :** une IA étudie toutes les 1res mi-temps de la saison d'une équipe et garde une fiche, complétée après chaque nouveau match. Chaque match y est raconté et rangé selon la place de l'adversaire (haut, milieu ou bas du classement). Les moyennes, les places et les corners selon le score sont calculés par le programme, pas par l'IA.
 - **Analyste et contradicteur :** deux IA étudient le match séparément. Un juge tranche si elles ne sont pas d'accord.
-- **Rien d'oublié :** le programme liste les titulaires annoncés absents et les chiffres défavorables du match. Une IA qui en oublie un doit refaire sa réponse.
+- **Rien d'oublié :** le programme liste les titulaires annoncés absents et les chiffres défavorables du match. Une IA qui en oublie un doit refaire sa réponse. Si Flashscore n'a publié aucun absent pour un match, le dossier le dit, au lieu d'écrire « aucun ».
 - **OUI** demande l'accord du calcul **et** du raisonnement. Une panne ne donne jamais un OUI.
+- **⭐ OUI FORT :** un OUI qui dépasse d'au moins 7 points la moyenne de son championnat. C'est environ un OUI sur trois. L'étoile montre les plus solides, elle ne change aucune décision (voir ci-dessous).
 - Chaque décision est enregistrée avant le coup d'envoi et n'est jamais refaite.
 - **Début de saison :** pas de réponse avant environ 50 matchs joués dans le championnat, puis JE PASSE tant qu'une équipe a joué moins de 10 matchs. Sur 19 championnats rejoués, les OUI donnés plus tôt ne valaient presque pas mieux que les JE PASSE (71 % contre 68 %).
-- **Bilan :** taux de réussite réel, autopsie de chaque OUI raté, et notes de chaque IA (décisions justes, confiance annoncée contre réalité).
+- **Bilan :** taux de réussite réel, avec les OUI forts à part, autopsie de chaque OUI raté, et notes de chaque IA (décisions justes, confiance annoncée contre réalité).
 - **Leçons :** voir ci-dessous.
 
 L'orchestration utilise [LangGraph](https://github.com/langchain-ai/langgraph) : voir `src/agent_corner/graphe.py`.
+
+### Pourquoi « fort » à partir de 7 points ?
+
+Deux saisons rejouées avec le calcul seul, semaine par semaine :
+
+| | OUI forts | Autres OUI |
+|---|---|---|
+| Les 8 championnats du bot | 210/258 (81 %) | 413/557 (74 %) |
+| 14 championnats absents du bot, pour vérifier | 400/538 (74 %) | 681/1001 (68 %) |
+
+La différence ne se voit pas en Égypte ni en Turquie, où il y a encore peu de matchs. Un OUI fort rate quand même environ une fois sur cinq.
 
 ## Apprendre de ses erreurs
 
@@ -43,7 +55,7 @@ Chaque OUI raté est étudié une fois : ce qui s'est passé, pourquoi, ce que l
 Une liste d'échecs peut rendre une IA trop méfiante. D'où ces règles :
 
 - Une leçon sert à tous les championnats, mais les chiffres ne se mélangent pas : les matchs semblables sont toujours comptés dans le championnat du match du jour. Une IA lit 12 leçons au plus, les plus proches du match d'abord. Le fichier les garde toutes.
-- L'autopsie choisit un **signe** connu avant le match (par exemple : l'équipe qui reçoit concède beaucoup de corners). Le programme compte combien d'anciens matchs portaient ce signe et sont quand même restés à 5 corners ou moins, puis dit si le signe est présent aujourd'hui.
+- L'autopsie choisit un **signe** connu avant le match (par exemple : l'équipe qui reçoit concède beaucoup de corners). Le programme compte combien d'anciens matchs portaient ce signe et sont quand même restés à 5 corners ou moins, puis dit si le signe est présent aujourd'hui. S'il ne l'est pas, l'IA reçoit la leçon en court : la consigne et le signe, sans l'histoire du match raté.
 - Une leçon ne suffit jamais à refuser un match. Chaque IA doit écrire laquelle s'applique, avec des faits du dossier, ou « aucune ».
 - La malchance est notée, sans consigne.
 - Des matchs passés, refaits à l'aveugle avec les seules données d'avant ce jour-là, complètent les leçons. Ils portent la mention « rejeu de la saison » et ne comptent jamais dans le bilan.
@@ -72,7 +84,7 @@ flowchart LR
 - La réponse montre chaque scénario, sa chance et le danger à surveiller.
 - Ces scénarios servent à **comprendre** le match, pas à gagner plus souvent. Testés à l'aveugle sur 14 matchs passés, ils n'ont refusé aucun des 7 ratés et ont refusé 1 des 7 réussis. Les quatre experts qu'ils remplacent n'avaient pas fait mieux, pour plus d'appels.
 - 4 matchs par jour au plus, souvent 1 ou 2, et parfois aucun. Un match refusé n'est pas remplacé.
-- **Le 3e et le 4e match ont une barre à passer :** au moins 7 points au-dessus de la moyenne de leur championnat. Par exemple, 80 % quand la moyenne est de 73 %.
+- **Le 3e et le 4e match ont une barre à passer :** au moins 7 points au-dessus de la moyenne de leur championnat, comme un OUI fort. Par exemple, 80 % quand la moyenne est de 73 %.
 - Pourquoi cette barre ? Sur deux saisons rejouées avec le calcul seul, dans 11 championnats absents du bot, les 3es et 4es choix du jour ont réussi à 81 % (83/103) au-dessus de la barre et à 66 % (128/193) en dessous. Dans les 8 championnats du bot, cette règle aurait réussi 311/385 (81 %), au lieu de 265/329 (81 %) avec 2 matchs au plus. C'est un indice, pas une preuve.
 - Le bilan compte ces matchs à part.
 

@@ -88,7 +88,7 @@ def test_les_plus_au_dessus_de_leur_championnat(monde):
     texte = monde.analyser(suivi=vus.append)
     assert etudies(monde) == ["a2", "a3", "b1", "a1"]                       # le plus proche d'abord
     assert "7 match(s) à venir calculé(s), 4 retenu(s)" in texte and "2 autre(s) OUI" in texte
-    assert "(Premier League, calcul 73 %)" in texte and "21 % (36 % d'habitude)" in texte and "100 % : match équilibré, environ 4 corners" in texte
+    assert "(Premier League, calcul 73 %, +9 points)" in texte and "21 % (36 % d'habitude)" in texte and "100 % : match équilibré, environ 4 corners" in texte
     assert any("match 1 sur 4" in v and "a2" in v for v in vus) and any("match 4 sur 4" in v and "a1" in v for v in vus)
 
 
@@ -119,7 +119,7 @@ def test_redemander_ne_refait_rien_et_ne_remplace_pas_un_refus(monde):
         monde.ajouter(A, f"a{n}", .80 - n / 100)
     monde.prevu["scenarios_1", "a0"] = monde.prevu["scenarios_2", "a0"] = DANGEREUX
     premier = monde.analyser()
-    assert premier.count("Danger d'avoir 6 corners ou plus") == 4 and "⛔ JE PASSE" in premier and "✅ OUI" in premier
+    assert premier.count("Danger d'avoir 6 corners ou plus") == 4 and "⛔ JE PASSE" in premier and "⭐ OUI FORT" in premier
     monde.appels.clear()
     assert monde.analyser() == premier and not monde.appels
 

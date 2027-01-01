@@ -13,11 +13,12 @@ A, B = "italy/serie-a", "england/premier-league"
 def ajouter(tmp_path, monkeypatch):
     monkeypatch.setattr(reglages, "DATA", tmp_path)
 
-    def f(id, corners=None, decision="OUI", avis="GARDER", ligue=A, roles=None, retire=None, quand="2026-12-20T15:00:00Z"):
+    def f(id, corners=None, decision="OUI", avis="GARDER", ligue=A, roles=None, retire=None, quand="2026-12-20T15:00:00Z",
+          proba=.8):
         with closing(base.connect()) as con:
             con.execute("INSERT INTO predictions (match_id, league, start_time, home, away, proba, reference, seuil,"
-                        " decision, avis, retire_le, enregistre_le) VALUES (?,?,?,?,'X',.8,.7,.75,?,?,?,'')",
-                        (id, ligue, quand, id, decision, avis, retire))
+                        " decision, avis, retire_le, enregistre_le) VALUES (?,?,?,?,'X',?,.7,.75,?,?,?,'')",
+                        (id, ligue, quand, id, proba, decision, avis, retire))
             if corners:
                 con.execute("INSERT INTO matches (id, league, season, start_time, ck1_home, ck1_away) VALUES (?,?,'s',?,?,?)",
                             (id, ligue, quand, *corners))
@@ -44,6 +45,16 @@ def test_chaque_match_est_compte_au_bon_endroit(ajouter):
     assert "Désaccords entre les IA : 1 sur 2 matchs, le juge a eu raison 1 fois" in t
     assert "sans les IA : 3/5" in t and "refusés par le calcul : 1/1" in t and "terminés : 5/7" in t
     assert "❌ 20/12 rate - X : 6 corners (4-2)" in t and "sans_avis" not in t
+
+
+def test_les_oui_forts_sont_comptes_a_part(ajouter):
+    ajouter("ordinaire", (4, 2), proba=.75)
+    assert "fort" not in bilan.texte(bilan.lire())
+    ajouter("fort", (3, 2))
+    ajouter("fort_refuse", (6, 2), avis="PASSER")
+    t = bilan.texte(bilan.lire())
+    assert "OUI réussis : 1/2 (50 %)\n   ⭐ OUI forts : 1/1 (100 %)\n   Autres OUI : 0/1 (0 %)" in t
+    assert "✅ 20/12 fort - X : 5 corners (3-2) ⭐" in t and "❌ 20/12 ordinaire - X : 6 corners (4-2)\n" in t
 
 
 def test_bilan_vide(ajouter):

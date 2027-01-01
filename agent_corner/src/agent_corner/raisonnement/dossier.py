@@ -12,6 +12,7 @@ from ..collecte import source
 KINDS = ("dominant", "moyen", "domine")
 STATE = {1: "mene", 0: "egalite", -1: "est mene"}
 ABSENTS, DEFAVORABLES = "titulaires habituels annonces absents", "CHIFFRES DEFAVORABLES"
+NON_PUBLIES = "non publies"
 SEMBLABLES = 15
 ASSEZ, MARGE = 4, .05   # matchs minimum, et retard sur le championnat, pour qu'une serie soit dite defavorable
 
@@ -106,11 +107,13 @@ class Dossier:
                    f"{sum(v <= 5 for v in here)}/{len(here)}"
                    + (f" | corners obtenus quand elle: " + ", ".join(f"{STATE[k]} {n}" for k, n in states.items())
                       if states else ""))
-        out.append(self.eleven(t, past, absents))
+        out.append(self.eleven(t, past, absents[i], any(absents)))
         return "\n".join(out)
 
-    def eleven(self, t, past, absents):
-        """La composition du jour n'est jamais utilisee : un seul avis par match."""
+    def eleven(self, t, past, absents, publies):
+        """La composition du jour n'est jamais utilisee : un seul avis par match.
+
+        `publies` : faux si la source n'annonce aucun absent pour ce match, d'aucun cote ; on ne sait alors pas qui manque."""
         lg, usual = self.lg, self.lg.usual(t, self.cut, self.season)
         roles = {}
         for x in past[-8:]:
@@ -121,7 +124,7 @@ class Dossier:
         gone = [f"{usual['eleven'][pid]} [{roles.get(pid, '?')}, {reason}{', incertain' if unsure else ''}]"
                 for pid, _, reason, unsure in absents if pid in usual["eleven"]]
         return (f"   equipe: systeme habituel {usual['system']} ({usual['coach']})"
-                f" | {ABSENTS}: {', '.join(gone) or 'aucun'}")
+                f" | {ABSENTS}: {', '.join(gone) or ('aucun' if publies else NON_PUBLIES)}")
 
     def proches(self, m):
         """Les matchs de la saison dont les deux equipes ressemblent le plus a celles du jour, dans le meme sens."""
@@ -153,10 +156,10 @@ class Dossier:
         out = []
         for s in SIDES:
             past = self.lg.before(self.cut, m[f"{s}_id"], self.season)
-            sans = sum(not self.lg.comments.get(x["id"]) for x in past)
-            minutes = sum(not self.lg.corners_ok(x) for x in past)
-            if minutes:
-                out.append(f"{m[s]} : minutes des corners inconnues pour {minutes} match(s) sur {len(past)}"
+            inconnus = [x for x in past if not self.lg.corners_ok(x)]
+            sans = sum(not self.lg.comments.get(x["id"]) for x in inconnus)
+            if inconnus:
+                out.append(f"{m[s]} : minutes des corners inconnues pour {len(inconnus)} match(s) sur {len(past)}"
                            + (f", dont {sans} sans aucun commentaire" if sans else ""))
         return [f"   DONNEES MANQUANTES: {' | '.join(out)}"] if out else []
 
@@ -173,7 +176,7 @@ class Dossier:
                    f"calcul {100 * p['proba']:.1f} % (habituel {100 * p['reference']:.1f} %, "
                    f"ecart {100 * (p['proba'] - p['reference']):+.1f} points), total attendu {p['attendu']}" if calcul
                    else f"frequence habituelle du championnat {100 * p['reference']:.1f} %"),
-               self.team(m, 0, absents[0]), self.team(m, 1, absents[1]), "  == scenario prevu (moyenne du championnat)"]
+               self.team(m, 0, absents), self.team(m, 1, absents), "  == scenario prevu (moyenne du championnat)"]
         for i in (0, 1):
             out.append(f"   {m[SIDES[i]]}: corners {exp[i][0]:.1f} ({self.mean[i][0]:.1f}), " + ", ".join(
                 f"{n} {exp[i][k]:.0f} ({self.mean[i][k]:.0f})" for n, k in zip(short, PRESS)))

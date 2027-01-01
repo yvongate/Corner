@@ -5,6 +5,10 @@ from datetime import datetime, timezone
 
 from . import base
 
+FORT = 0.07         # un OUI fort depasse d'autant la moyenne de son championnat. Deux saisons rejouees avec le calcul seul :
+                    # 210/258 (81 %) contre 413/557 (74 %) pour les autres OUI dans les 8 championnats du bot, et
+                    # 400/538 (74 %) contre 681/1001 (68 %) dans 14 championnats absents du bot.
+
 
 def maintenant():
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -15,6 +19,16 @@ def finale(p):
     if p["decision"] != "OUI" or p["retire_le"] or p["avis"] == "PASSER":
         return "JE PASSE"
     return "OUI" if p["avis"] == "GARDER" else "NON RAISONNE"
+
+
+def ecart(p):
+    """De combien la probabilite du calcul depasse la moyenne du championnat."""
+    return round(p["proba"] - p["reference"], 6)
+
+
+def fort(p):
+    """Vrai pour un OUI parmi les plus solides. Cela se montre, mais ne change aucune decision."""
+    return finale(p) == "OUI" and ecart(p) >= FORT
 
 
 def avis(match_id):

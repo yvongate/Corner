@@ -25,9 +25,8 @@ from .raisonnement import scenarios
 from .raisonnement.ia import ArretIA
 
 NOMBRE = 4          # matchs etudies par jour, au plus
-PREMIERS = 2        # les deux premiers n'ont pas de barre a passer
-BARRE = 0.07        # les suivants doivent depasser d'autant la moyenne de leur championnat. Sur deux saisons et 11
-                    # championnats absents du bot, les 3es et 4es choix ont reussi 81 % au-dessus, 66 % en dessous.
+PREMIERS = 2        # les deux premiers n'ont pas de barre a passer ; les suivants, celle des OUI forts (decisions.FORT).
+                    # Sur deux saisons et 11 championnats absents du bot, ils ont reussi 81 % au-dessus, 66 % en dessous.
 MARGE = 10          # minutes avant le coup d'envoi en dessous desquelles un match n'est plus choisi
 
 
@@ -111,10 +110,10 @@ def choisir(etat: Journee):
     limite = prediction.iso(datetime.now(timezone.utc) + timedelta(minutes=MARGE))
     with closing(base.connect()) as con:
         deja = [r["match_id"] for r in con.execute("SELECT match_id FROM choix WHERE jour=?", (jour,))]
-        ecart = lambda r: round(r["proba"] - r["reference"], 6)
         libres = sorted((r for r in oui(etat["lignes"]) if r["match_id"] not in deja and r["start_time"] > limite),
-                        key=lambda r: (-ecart(r), r["start_time"], r["match_id"]))[:max(0, NOMBRE - len(deja))]
-        nouveaux = [r["match_id"] for place, r in enumerate(libres, len(deja)) if place < PREMIERS or ecart(r) >= BARRE]
+                        key=lambda r: (-decisions.ecart(r), r["start_time"], r["match_id"]))[:max(0, NOMBRE - len(deja))]
+        nouveaux = [r["match_id"] for place, r in enumerate(libres, len(deja))
+                    if place < PREMIERS or decisions.ecart(r) >= decisions.FORT]
         con.executemany("INSERT INTO choix (jour, match_id) VALUES (?,?)", [(jour, m) for m in nouveaux])
         con.commit()
     return {"choisis": deja + nouveaux}
