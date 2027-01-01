@@ -5,7 +5,7 @@ Un bot Telegram qui répond à une seule question pour les matchs de football du
 
 Tu touches un championnat, il répond **OUI** ou **JE PASSE** pour chaque match, avec la raison.
 
-Championnats : Serie A, Liga Portugal, La Liga, Premier League. Chacun est calculé avec ses seuls matchs.
+Championnats : Serie A, Liga Portugal, La Liga, Premier League, La Liga 2, Grèce, Égypte, Turquie. Chacun est calculé avec ses seuls matchs.
 
 > Ce projet étudie des statistiques. Il se trompe régulièrement et ne garantit aucun gain.
 
@@ -55,11 +55,11 @@ Ce bouton fait gagner du temps, mais l'oublier ne fausse rien. Chaque analyse v�
 
 ## Tous les championnats
 
-Le bouton **🌍 Tous les championnats** calcule les quatre championnats, chacun avec ses seuls matchs. Il garde au plus **2 OUI** du calcul, ceux qui dépassent le plus la moyenne de leur championnat, puis fait imaginer leurs scénarios par deux IA.
+Le bouton **🌍 Tous les championnats** calcule tous les championnats du jour, chacun avec ses seuls matchs. Il garde **2 OUI** du calcul, et jusqu'à **4** si les suivants le valent vraiment : ceux qui dépassent le plus la moyenne de leur championnat. Il fait imaginer leurs scénarios par deux IA.
 
 ```mermaid
 flowchart LR
-    A[Calcul des 4 championnats] --> B[2 meilleurs matchs au plus]
+    A[Calcul de chaque championnat] --> B[Les meilleurs matchs, 4 au plus]
     B --> S1[Scénarios de l'IA 1]
     B --> S2[Scénarios de l'IA 2]
     S1 & S2 --> D[Le programme additionne le danger] --> R[OUI ou JE PASSE]
@@ -70,15 +70,16 @@ flowchart LR
 - **Danger** = chance d'avoir 6 corners ou plus, en moyenne sur les deux IA. S'il dépasse celui d'un match ordinaire du championnat, c'est JE PASSE.
 - La réponse montre chaque scénario, sa chance et le danger à surveiller.
 - Ces scénarios servent à **comprendre** le match, pas à gagner plus souvent. Testés à l'aveugle sur 14 matchs passés, ils n'ont refusé aucun des 7 ratés et ont refusé 1 des 7 réussis. Les quatre experts qu'ils remplacent n'avaient pas fait mieux, pour plus d'appels.
-- 2 matchs par jour au plus, et parfois aucun. Un match refusé n'est pas remplacé.
-- Pourquoi 2 ? Sur deux saisons rejouées avec le calcul seul, les deux premiers choix du jour ont réussi à 80 % (184/231). Le 3e et le 4e ont fait 69 %, comme un match pris au hasard. C'est un indice, pas une preuve.
+- 4 matchs par jour au plus, souvent 1 ou 2, et parfois aucun. Un match refusé n'est pas remplacé.
+- **Le 3e et le 4e match ont une barre à passer :** au moins 7 points au-dessus de la moyenne de leur championnat. Par exemple, 80 % quand la moyenne est de 73 %.
+- Pourquoi cette barre ? Sur deux saisons rejouées avec le calcul seul, dans 11 championnats absents du bot, les 3es et 4es choix du jour ont réussi à 81 % (83/103) au-dessus de la barre et à 66 % (128/193) en dessous. Dans les 8 championnats du bot, cette règle aurait réussi 311/385 (81 %), au lieu de 265/329 (81 %) avec 2 matchs au plus. C'est un indice, pas une preuve.
 - Le bilan compte ces matchs à part.
 
 ## L'essai : un second calcul, pour info
 
 À chaque analyse, un second calcul répond aussi aux matchs du jour. **Il ne décide rien**, les IA ne le voient pas, et il n'utilise pas le forfait. Sa réponse s'affiche sous chaque match avec la mention « pour info seulement ».
 
-- **La différence :** le calcul actuel apprend l'importance de chaque critère (pression, classement…) dans un seul championnat, sur environ 500 matchs. L'essai l'apprend sur les quatre, sur environ 2 000 matchs. Les chiffres des équipes restent comparés à leur propre championnat.
+- **La différence :** le calcul actuel apprend l'importance de chaque critère (pression, classement…) dans un seul championnat, sur environ 500 matchs. L'essai l'apprend sur les quatre premiers championnats du bot, sur environ 2 000 matchs. Il ne répond pas pour ceux ajoutés ensuite, pour que la comparaison reste juste. Les chiffres des équipes restent comparés à leur propre championnat.
 - **Sa réponse est enregistrée avant le coup d'envoi** et n'est jamais refaite, comme les vraies décisions. S'il tombe en panne, l'analyse continue.
 - **Le bilan compare les deux :** leurs OUI réussis, ceux où ils sont d'accord, et les derniers matchs où ils ne le sont pas.
 - **Il faut environ 200 OUI pour conclure.** À 50, le hasard seul crée environ 5 points d'écart.
@@ -123,7 +124,7 @@ Avec le Python du projet (`.venv\Scripts\python` sous Windows) :
 |---|---|
 | `python -m agent_corner bot` | Lance le bot Telegram |
 | `python -m agent_corner analyser "Serie A"` | Analyse complète des matchs du jour |
-| `python -m agent_corner tous` | Les 2 meilleurs matchs du jour au plus, étudiés par scénarios |
+| `python -m agent_corner tous` | Les meilleurs matchs du jour, 4 au plus, étudiés par scénarios |
 | `python -m agent_corner fiches "Serie A"` | Prépare ou met à jour les fiches de toutes les équipes |
 | `python -m agent_corner fiches "Premier League" Chelsea Arsenal` | Seulement les équipes nommées |
 | `python -m agent_corner maj "Serie A"` | Résultats, leçons et fiches en retard (bouton 🔄) |
@@ -132,9 +133,36 @@ Avec le Python du projet (`.venv\Scripts\python` sous Windows) :
 
 La première demande d'un championnat télécharge deux saisons, ce qui prend plusieurs minutes. Ensuite, seuls les nouveaux matchs sont téléchargés.
 
+## Ajouter un championnat
+
+Un championnat s'ajoute dans `CHAMPIONNATS` (`src/agent_corner/reglages.py`), avec son adresse Flashscore. **Teste-le d'abord sur le passé :** le calcul ne marche pas partout.
+
+Le 31/12/2026, 17 championnats ont été rejoués sur deux saisons avec le calcul seul, semaine par semaine. Quatre ont été gardés :
+
+| Championnat | OUI réussis | JE PASSE à 5 corners ou moins |
+|---|---|---|
+| Égypte | 69/85 (81 %) | 116/157 (74 %) |
+| Grèce | 45/56 (80 %) | 76/111 (68 %) |
+| Turquie | 67/87 (77 %) | 111/165 (67 %) |
+| La Liga 2 | 112/150 (75 %) | 208/296 (70 %) |
+
+Avec eux, et 2 matchs par jour au plus, le bouton 🌍 aurait réussi 265/329 (80,5 %) sur 189 jours, au lieu de 186/234 (79,5 %) sur 137 jours. Ces chiffres sont un peu flatteurs, car ce sont les meilleurs parmi 17. En Ligue 1, au contraire, les OUI ont fait moins bien (65 %) que les JE PASSE (70 %) : elle n'est pas dans le bot.
+
+Flashscore ne publie presque pas de commentaires pour ces quatre championnats, donc pas la minute des corners. Leurs fiches d'équipe sont moins détaillées.
+
 ## Changer d'IA
 
 Chaque rôle se règle dans `.env`, sous la forme `fournisseur:modele`. Voir `.env.example`.
+
+| Rôle | IA par défaut | Effort |
+|---|---|---|
+| Fiches d'équipe | Sonnet 5.6 | normal (`medium`) |
+| Premier avis : analyste, ou 1re IA à scénarios | Opus 5.6 | Extra (`xhigh`) |
+| Deuxième avis : contradicteur, ou 2e IA à scénarios | Sonnet 5.6 | normal (`medium`) |
+| Juge et autopsie | Opus 5.6 | Extra (`xhigh`) |
+
+Pourquoi un effort normal ? Sur 14 matchs passés, refaits à l'aveugle, Sonnet 5.6 en effort normal décide comme les IA en effort Extra 13 fois sur 14. Aucune des IA testées, même la plus chère, n'a évité un seul des 7 matchs ratés : c'est le calcul qui trie. Les fiches étaient la plus grosse dépense du bot : leur mise à jour coûte ainsi environ deux fois moins. Une fiche créée de zéro par Sonnet est en revanche plus courte que celles d'Opus. Pour un nouveau championnat, tu peux remettre Opus le temps de les créer (`IA_SPECIALISTE` et `REFLEXION`).
+
 Fournisseurs : `abonnement` (Claude Code, sans clé), `claude`, `openai`, `deepseek`, `deepinfra` (avec une clé, facturés à l'usage).
 
 ## Où sont les données

@@ -1,4 +1,4 @@
-"""Tous les championnats : choix des 2 meilleurs, scenarios des deux IA, addition du danger. Ni reseau ni IA."""
+"""Tous les championnats : choix des meilleurs, scenarios des deux IA, addition du danger. Ni reseau ni IA."""
 import json
 import subprocess
 from contextlib import closing
@@ -78,7 +78,7 @@ def etudies(m):
     return list(dict.fromkeys(match for _, match, _ in m.appels))
 
 
-def test_les_2_plus_au_dessus_de_leur_championnat(monde):
+def test_les_plus_au_dessus_de_leur_championnat(monde):
     # b1 a une probabilite plus faible que a2, mais depasse plus la moyenne de SON championnat.
     for id, p, h in (("a1", .80, 5), ("a2", .79, 1), ("a3", .78, 3), ("a4", .73, 2), ("a5", .74, 2)):
         monde.ajouter(A, id, p, h=h)
@@ -86,10 +86,32 @@ def test_les_2_plus_au_dessus_de_leur_championnat(monde):
     monde.ajouter(B, "b1", .734, reference=.64, h=4)
     vus = []
     texte = monde.analyser(suivi=vus.append)
-    assert etudies(monde) == ["b1", "a1"]                                   # le plus proche d'abord
-    assert "7 match(s) à venir calculé(s), 2 retenu(s)" in texte and "4 autre(s) OUI" in texte
+    assert etudies(monde) == ["a2", "a3", "b1", "a1"]                       # le plus proche d'abord
+    assert "7 match(s) à venir calculé(s), 4 retenu(s)" in texte and "2 autre(s) OUI" in texte
     assert "(Premier League, calcul 73 %)" in texte and "21 % (36 % d'habitude)" in texte and "100 % : match équilibré, environ 4 corners" in texte
-    assert any("match 1 sur 2" in v and "b1" in v for v in vus) and any("match 2 sur 2" in v and "a1" in v for v in vus)
+    assert any("match 1 sur 4" in v and "a2" in v for v in vus) and any("match 4 sur 4" in v and "a1" in v for v in vus)
+
+
+def test_le_3e_et_le_4e_doivent_valoir_le_coup(monde):
+    """Les deux premiers passent toujours ; ensuite il faut 7 points de plus que la moyenne du championnat."""
+    for id, p in (("a1", .76), ("a2", .75), ("a3", .745)):
+        monde.ajouter(A, id, p)
+    texte = monde.analyser()
+    assert etudies(monde) == ["a1", "a2"] and "2 retenu(s)" in texte and "1 autre(s) OUI" in texte
+    monde.ajouter(B, "b1", .71, reference=.64, h=3)           # 7 points juste : il prend la 3e place
+    monde.ajouter(B, "b2", .7099, reference=.64, h=3)
+    texte = monde.analyser()
+    assert etudies(monde) == ["a1", "a2", "b1"] and "3 retenu(s)" in texte and "2 autre(s) OUI" in texte
+
+
+def test_le_choix_suit_l_ecart_et_non_la_probabilite(monde):
+    """81 % dans un championnat a 78 % passe apres 74 % dans un championnat a 64 %."""
+    for id in ("a1", "a2"):
+        monde.ajouter(A, id, .81, reference=.78)
+    for id in ("b1", "b2"):
+        monde.ajouter(B, id, .74, reference=.64)
+    monde.analyser()
+    assert set(etudies(monde)) == {"b1", "b2"}
 
 
 def test_redemander_ne_refait_rien_et_ne_remplace_pas_un_refus(monde):
@@ -97,12 +119,12 @@ def test_redemander_ne_refait_rien_et_ne_remplace_pas_un_refus(monde):
         monde.ajouter(A, f"a{n}", .80 - n / 100)
     monde.prevu["scenarios_1", "a0"] = monde.prevu["scenarios_2", "a0"] = DANGEREUX
     premier = monde.analyser()
-    assert premier.count("Danger d'avoir 6 corners ou plus") == 2 and "⛔ JE PASSE" in premier and "✅ OUI" in premier
+    assert premier.count("Danger d'avoir 6 corners ou plus") == 4 and "⛔ JE PASSE" in premier and "✅ OUI" in premier
     monde.appels.clear()
     assert monde.analyser() == premier and not monde.appels
 
 
-def test_deux_au_plus_mais_jamais_force(monde):
+def test_jamais_force(monde):
     monde.ajouter(A, "a1", .80)
     monde.ajouter(A, "non", .60, decision="JE PASSE")
     assert "2 match(s) à venir calculé(s), 1 retenu(s)" in monde.analyser() and etudies(monde) == ["a1"]
@@ -115,11 +137,18 @@ def test_un_match_deja_decide_prend_une_place_sans_appel(monde):
     assert not monde.appels and "deja decide" in texte and "À surveiller" not in texte
 
 
-def test_scenarios_toujours_en_extra(monde, monkeypatch):
+def test_effort_de_chaque_role(monkeypatch):
+    monkeypatch.setattr(reglages, "lire", lambda nom, defaut=None: defaut)
+    moyen = {r for r in reglages.ROLES if reglages.reflexion(r) == "medium"}
+    assert moyen == {"specialiste", "contradicteur", "scenarios_2"}
+    assert {reglages.reflexion(r) for r in set(reglages.ROLES) - moyen} == {reglages.reflexion()} == {"xhigh"}
+
+
+def test_l_effort_des_scenarios_est_fixe(monde, monkeypatch):
     monkeypatch.setenv("REFLEXION", "low")
     monde.ajouter(A, "a1", .80)
     monde.analyser()
-    assert set(monde.niveaux) == set(reglages.SCENARIOS) and set(monde.niveaux.values()) == {"xhigh"}
+    assert monde.niveaux == {"scenarios_1": "xhigh", "scenarios_2": "medium"}
     assert reglages.reflexion("analyste") == "low"
 
 

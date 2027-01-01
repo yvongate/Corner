@@ -1,7 +1,7 @@
 """L'essai : un second calcul, pour comparer. Il ne decide rien et les IA ne le voient jamais.
 
 Memes chiffres que modele.py, toujours rapportes au championnat de l'equipe. Seule l'importance
-de chaque critere change : elle est apprise sur tous les championnats ensemble, soit environ
+de chaque critere change : elle est apprise sur ses quatre championnats ensemble, soit environ
 2000 matchs au lieu de 500.
 
 Rejoues sur deux saisons (1287 matchs), les deux calculs reussissent chacun 75 % de leurs OUI.
@@ -21,6 +21,8 @@ from . import modele, prediction
 from .analyse import League
 
 BLOCS, ALPHA = modele.VARIANTS[modele.CHOSEN], 0.3       # frein choisi sur la saison 2025/2026
+# Championnats de depart, fixes : en ajouter un changerait ses reponses au milieu de la comparaison.
+LIGUES = ("italy/serie-a", "portugal/liga-portugal", "spain/laliga", "england/premier-league")
 MINIMUM = 2 * modele.WARMUP                              # lignes d'apprentissage par championnat
 
 
@@ -67,7 +69,7 @@ def seuil(con, lignes, ligue, saison):
 
 
 def _calculer(con, todo):
-    ligues = {nom: League(nom) for nom in reglages.CHAMPIONNATS}
+    ligues = {nom: League(nom) for nom in reglages.CHAMPIONNATS if nom in LIGUES}
     lignes = {nom: Lignes(modele.dataset(lg)) for nom, lg in ligues.items() if lg.matches}
     for r in todo:
         ligue, quand, lg = r["league"], r["start_time"], ligues[r["league"]]
@@ -94,7 +96,7 @@ def noter(rows):
     try:
         with closing(base.connect()) as con:
             faits = {r["match_id"] for r in con.execute("SELECT match_id FROM essais")}
-            todo = [r for r in rows if r["match_id"] not in faits and r["start_time"] > maintenant()]
+            todo = [r for r in rows if r["league"] in LIGUES and r["match_id"] not in faits and r["start_time"] > maintenant()]
             if todo:
                 _calculer(con, todo)
     except Exception as e:

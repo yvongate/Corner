@@ -51,6 +51,23 @@ def notes():
         return {r["match_id"]: dict(r) for r in con.execute("SELECT * FROM essais")}
 
 
+def test_un_championnat_ajoute_ensuite_ne_change_pas_l_essai(ligues, monkeypatch):
+    predire("m1")
+    predire("m2", ligue="greece/super-league")
+    with closing(base.connect()) as con:
+        con.execute("INSERT INTO matches SELECT 'g'||id, 'greece/super-league', season, round, start_time, home_id, home, away_id, away,"
+                    " home_goals, away_goals, home_goals_2h, away_goals_2h, ck1_home, ck1_away, stats, fetched, fetched_at"
+                    " FROM matches WHERE league=?", (B,))
+        con.commit()
+    assert noter(decisions.lignes(["m1", "m2"])) == [] and set(notes()) == {"m1"}
+    seul = notes()["m1"]["proba"]
+    monkeypatch.setitem(reglages.CHAMPIONNATS, "greece/super-league", "Grèce")
+    with closing(base.connect()) as con:
+        con.execute("DELETE FROM essais")
+        con.commit()
+    assert noter(decisions.lignes(["m1", "m2"])) == [] and notes()["m1"]["proba"] == seul and len(notes()) == 1
+
+
 def test_l_avenir_ne_change_rien(ligues):
     """Meme reponse avec tous les matchs en base, ou seulement ceux d'avant."""
     milieu = iso(DEBUT + timedelta(hours=20 * 120))

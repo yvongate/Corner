@@ -27,6 +27,8 @@ def test_regle_de_decision(proba, played, attendu):
 
 def test_noms_de_championnat():
     assert {reglages.championnat(t) for t in ("Serie A", "serie-a", "italy/serie-a")} == {"italy/serie-a"}
+    assert reglages.championnat("Premier League") == "england/premier-league"        # l'Egypte a la meme adresse
+    assert reglages.championnat("Égypte") == "egypt/premier-league" and reglages.championnat("La Liga 2") == "spain/laliga2"
     with pytest.raises(ValueError):
         reglages.championnat("Ligue 1")
 

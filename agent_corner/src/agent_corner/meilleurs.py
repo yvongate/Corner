@@ -24,8 +24,10 @@ from .collecte import collecte, source
 from .raisonnement import scenarios
 from .raisonnement.ia import ArretIA
 
-NOMBRE = 2          # matchs etudies par jour, au plus. Sur deux saisons, le 3e et le 4e choix du jour ne
-                    # reussissaient pas mieux qu'un match pris au hasard (69 %), les deux premiers 80 %.
+NOMBRE = 4          # matchs etudies par jour, au plus
+PREMIERS = 2        # les deux premiers n'ont pas de barre a passer
+BARRE = 0.07        # les suivants doivent depasser d'autant la moyenne de leur championnat. Sur deux saisons et 11
+                    # championnats absents du bot, les 3es et 4es choix ont reussi 81 % au-dessus, 66 % en dessous.
 MARGE = 10          # minutes avant le coup d'envoi en dessous desquelles un match n'est plus choisi
 
 
@@ -100,16 +102,17 @@ def oui(rows):
 
 
 def choisir(etat: Journee):
-    """Les OUI du calcul les plus au-dessus de la moyenne de leur championnat.
+    """Les OUI du calcul les plus au-dessus de la moyenne de leur championnat : 2, et jusqu'a 4 s'ils le valent.
 
     Le choix du jour est garde en base : redemander plus tard rend les memes matchs."""
     jour = etat["maintenant"].date().isoformat()
     limite = prediction.iso(datetime.now(timezone.utc) + timedelta(minutes=MARGE))
     with closing(base.connect()) as con:
         deja = [r["match_id"] for r in con.execute("SELECT match_id FROM choix WHERE jour=?", (jour,))]
+        ecart = lambda r: round(r["proba"] - r["reference"], 6)
         libres = sorted((r for r in oui(etat["lignes"]) if r["match_id"] not in deja and r["start_time"] > limite),
-                        key=lambda r: (r["reference"] - r["proba"], r["start_time"], r["match_id"]))
-        nouveaux = [r["match_id"] for r in libres[:max(0, NOMBRE - len(deja))]]
+                        key=lambda r: (-ecart(r), r["start_time"], r["match_id"]))[:max(0, NOMBRE - len(deja))]
+        nouveaux = [r["match_id"] for place, r in enumerate(libres, len(deja)) if place < PREMIERS or ecart(r) >= BARRE]
         con.executemany("INSERT INTO choix (jour, match_id) VALUES (?,?)", [(jour, m) for m in nouveaux])
         con.commit()
     return {"choisis": deja + nouveaux}
