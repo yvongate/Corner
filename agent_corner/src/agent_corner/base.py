@@ -67,6 +67,9 @@ CREATE TABLE IF NOT EXISTS autopsies (       -- un OUI rate, etudie une seule fo
 CREATE TABLE IF NOT EXISTS rejeux (          -- matchs passes refaits a l'aveugle : pour les lecons, jamais pour le bilan
     match_id TEXT PRIMARY KEY, autopsie TEXT, le TEXT NOT NULL       -- autopsie : NULL si reussi
 );
+CREATE TABLE IF NOT EXISTS avant_matchs (    -- article de Flashscore lu par les IA ; le site l'efface apres le match
+    match_id TEXT PRIMARY KEY, publie_le TEXT NOT NULL, texte TEXT NOT NULL, lu_le TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS demandes (        -- une ligne par analyse demandee au bot
     league TEXT NOT NULL, le TEXT NOT NULL, etat TEXT NOT NULL, duree_s INTEGER NOT NULL
 );

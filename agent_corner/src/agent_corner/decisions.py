@@ -58,9 +58,11 @@ def trancher(match_id, a, lecons=None):
 
 
 def lignes(ids):
-    """Predictions de ces matchs, dans l'ordre des horaires, avec la reponse de l'essai s'il y en a une."""
+    """Predictions de ces matchs, dans l'ordre des horaires, avec la reponse de l'essai et la date de l'article d'avant-match
+    s'il y en a."""
     with closing(base.connect()) as con:
         marques = ",".join("?" * len(ids))
         return [dict(r) for r in con.execute(
-            "SELECT p.*, e.decision AS essai, e.proba AS essai_proba FROM predictions p LEFT JOIN essais e USING (match_id) "
+            "SELECT p.*, e.decision AS essai, e.proba AS essai_proba, a.publie_le AS article FROM predictions p "
+            "LEFT JOIN essais e USING (match_id) LEFT JOIN avant_matchs a USING (match_id) "
             f"WHERE match_id IN ({marques}) ORDER BY p.start_time, match_id", ids)]

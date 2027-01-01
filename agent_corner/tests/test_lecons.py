@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from agent_corner import autopsie, base, bilan, bot, decisions, fiches, graphe, lecons, meilleurs, mise_a_jour, notes, reglages
+from agent_corner import autopsie, avant_match, base, bilan, bot, decisions, fiches, graphe, lecons, meilleurs, mise_a_jour, notes, reglages
 from agent_corner.calcul import signes
 from agent_corner.calcul.analyse import League
 from agent_corner.raisonnement import roles, scenarios
@@ -260,6 +260,7 @@ def lectures(ligues, monkeypatch):
     monkeypatch.setattr(fiches, "obtenir", lambda e: {"sections": {"style": f"fiche de {e['nom']}"}, "matchs": {}})
     monkeypatch.setattr(graphe.equipe, "ecrire", lambda e, f: f"  == FICHE {e['nom']}")
     monkeypatch.setattr(graphe.dossier, "missing", lambda _: [[], []])
+    monkeypatch.setattr(graphe.source, "avant_match", lambda id: ("2026-12-30", f"Form :\nARTICLE {id}"))
     monkeypatch.setattr(graphe.dossier.Dossier, "match", lambda self, m, p, absents, calcul=True: f"dossier {m['home']} - {m['away']} | {'avec' if calcul else 'sans'} calcul")
     monkeypatch.setattr(graphe.equipe, "etudier", lambda d, t, nom: {"id": t, "nom": nom, "matchs": []})
     plus_tard = (datetime.now(timezone.utc) + timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -303,6 +304,51 @@ def test_bouton_tous_les_championnats_chaque_ia_lit_toutes_les_lecons(lectures):
         assert "consigne anglaise" in lu and "consigne italienne" in lu, role
         assert lu.count("[leçon de ") == 1 and lu.index("[leçon de ") < lu.index(ailleurs), role
         assert "sans calcul" in lu and "SITUATIONS" in lu and "« LECONS »" in systeme["content"] and "\nlecons: " in systeme["content"], role
+
+
+@pytest.mark.parametrize("analyser, combien, matchs", [(lambda: graphe.analyser(A), 3, 1), (meilleurs.analyser, 4, 2)])
+def test_chaque_ia_lit_l_article_d_avant_match(lectures, analyser, combien, matchs):
+    """Avec tous les boutons ; l'article est a la fin du dossier, la consigne dit qu'il ne decide pas seul, et la reponse le signale."""
+    texte = analyser()
+    lus = [*lectures.pop("tous")] or list(lectures.items())
+    assert len(lus) == combien and texte.count("\n   📓 Leçons lues : 2\n   📰 Avant-match lu\n") == matchs
+    for role, (systeme, demande) in lus:
+        ligue = A if "dossier ae9" in demande["content"] else B
+        assert (f"\n  == AVANT-MATCH : article de Flashscore du 2026-12-30, en anglais\n   Form :\n   ARTICLE futur-{ligue}\n"
+                "  == FICHE") in demande["content"], role
+        assert "« AVANT-MATCH »" in systeme["content"] and "Il ne suffit **jamais à lui seul** pour GARDER, pour PASSER" in systeme["content"], role
+
+
+def test_sans_article_l_analyse_se_fait_quand_meme(lectures, monkeypatch):
+    monkeypatch.setattr(graphe.source, "avant_match", lambda id: None)
+    texte = graphe.analyser(A)
+    assert "⭐ OUI FORT" in texte and "À savoir" not in texte and "Avant-match lu" not in texte
+    assert all("AVANT-MATCH" not in lectures[r][1]["content"] for r in ("analyste", "contradicteur", "juge"))
+
+
+@pytest.mark.parametrize("analyser", [lambda: graphe.analyser(A), meilleurs.analyser])
+def test_article_illisible_dit_mais_l_analyse_continue(lectures, monkeypatch, analyser):
+    monkeypatch.setattr(graphe.source, "avant_match", lambda id: 1 / 0)
+    texte = analyser()
+    assert "⭐ OUI FORT" in texte and "article d'avant-match impossible à lire (ZeroDivisionError). Cela ne bloque pas l'analyse." in texte
+    assert "Avant-match lu" not in texte
+
+
+def test_l_article_lu_avant_le_match_est_relu_par_l_autopsie(ligues, monkeypatch):
+    """Flashscore l'efface apres le match : seule la copie gardee en base peut encore le donner."""
+    monkeypatch.setattr(avant_match.source, "avant_match", lambda id: ("2026-10-18", "premiere version"))
+    avant_match.chercher("a80")
+    monkeypatch.setattr(avant_match.source, "avant_match", lambda id: ("2026-10-19", "Form :\nderniere version"))
+    avant_match.chercher("a80")
+    monkeypatch.setattr(avant_match.source, "avant_match", lambda id: None)
+    avant_match.chercher("a80")
+    oui("a80", A)
+    lg = League(A)
+    lu, _ = autopsie.demande(lg, decisions.lignes(["a80"])[0], graphe.dossier.Dossier(lg, "2027", "s"))
+    avant, apres = lu.split("# APRES LE MATCH")
+    assert "AVANT-MATCH : article de Flashscore du 2026-10-19, en anglais\n   Form :\n   derniere version\n" in avant and "premiere" not in lu
+    oui("a81", A)
+    assert "AVANT-MATCH" not in autopsie.demande(lg, decisions.lignes(["a81"])[0], graphe.dossier.Dossier(lg, "2027", "s"))[0]
 
 
 def test_donnees_manquantes_annoncees_aux_ia(ligues):

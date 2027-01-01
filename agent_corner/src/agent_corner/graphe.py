@@ -12,7 +12,7 @@ from typing import Annotated, TypedDict
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Send
 
-from . import alertes, autopsie, decisions, fiches, lecons, notes, reglages
+from . import alertes, autopsie, avant_match, decisions, fiches, lecons, notes, reglages
 from .calcul import essai, prediction
 from .calcul.analyse import League
 from .collecte import collecte, source
@@ -168,6 +168,11 @@ def monter(championnat, todo, calcul=True):
                  "away": f["away"]["name"], "away_id": f["away"]["id"]}
             absents = dossier.missing(f["id"])
             texte = d.match(m, r, absents, calcul) + ("" if calcul else "\n" + scenarios.situations(d, m))
+            try:
+                avant_match.chercher(f["id"])
+            except Exception as e:   # l'article n'est qu'un plus
+                erreurs.append(f"{nom} : article d'avant-match impossible à lire ({type(e).__name__}). Cela ne bloque pas l'analyse.")
+            texte += avant_match.ecrire(f["id"])
             out.append({"id": f["id"], "match": nom, "dossier": texte, "habituel": 1 - r["reference"],
                         "lecons": memoire.pour(m, [[a[0] for a in cote] for cote in absents]),
                         "equipes": [equipe.etudier(d, m[f"{s}_id"], m[s]) for s in ("home", "away")]})

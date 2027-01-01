@@ -9,7 +9,7 @@ from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 
-from . import alertes, base, decisions, fiches, lecons, reglages
+from . import alertes, avant_match, base, decisions, fiches, lecons, reglages
 from .calcul import signes
 from .calcul.analyse import SIDES, League
 from .raisonnement import dossier, equipe, roles
@@ -41,11 +41,11 @@ def lire(texte, connus=None):
 
 
 def demande(lg, p, apres):
-    """(texte, signes du match). Avant : dossier, fiches, avis et signes. Apres : la 1re mi-temps jouee."""
+    """(texte, signes du match). Avant : dossier, article, fiches, avis et signes. Apres : la 1re mi-temps jouee."""
     m = lg.by_id[p["match_id"]]
     avant = dossier.Dossier(lg, m["start_time"], m["season"])
     absents = [[(a["player_id"], a["player"], a["reason"], a["unsure"]) for a in lg.absents[m["id"], s]] for s in SIDES]
-    out = ["# AVANT LE MATCH\n" + avant.match(m, p, absents)]
+    out = ["# AVANT LE MATCH\n" + avant.match(m, p, absents) + avant_match.ecrire(m["id"])]
     for s in SIDES:
         e = equipe.etudier(avant, m[f"{s}_id"], m[s])
         _, fiche = fiches.derniere(e, anciennes=True)

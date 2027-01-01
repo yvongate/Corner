@@ -17,6 +17,11 @@ _m._mid = str
 
 FIRST = "1st Half"
 
+# Les cotes ne servent jamais dans ce projet. Une phrase qui les cite, ou qui en vient (favori, chance de gagner), est retiree.
+PARI = re.compile(r"\b(odds|bookmakers?|bookies?|bets?|betting|bettors?|wager\w*|punters?|tips|tipped|tipsters?|value|implied|priced"
+                  r"|favou?rites?|underdogs?|outsiders?|probabilit(y|ies)|predict\w*)\b|over/under|% (chance|to win)", re.I)
+REMPLISSAGE = re.compile(r"Flashscore|generated using AI|^Author\b", re.I)
+
 
 def _ref(path):
     return _r.resolve_tournament(path if path.startswith("http") else f"/football/{path}/")
@@ -103,6 +108,27 @@ def absents(match_id):
     return [(side, (p["player"] or {}).get("id"), (p["player"] or {}).get("name"),
              p["reason"], int(p["is_questionable"]))
             for side in ("home", "away") for p in data[side]]
+
+
+def _net(texte):
+    return " ".join(re.sub(r"\[/?[a-z][^\]]*\]", "", texte).split())
+
+
+def avant_match(match_id):
+    """(date, texte) de l'article publie avant le match, sans ce qui parle de paris ; None s'il n'y en a pas."""
+    page = _m.P.page_environment(_m.get_page(f"/match/{match_id}/", expect=match_id)) or {}
+    article = page.get("eventPreview") or {}
+    parties = re.split(r"\[h\d\](.*?)\[/h\d\]", article.get("contentParsed") or "", flags=re.S)
+    out = []
+    for titre, corps in zip(["", *map(_net, parties[1::2])], parties[::2]):
+        if PARI.search(titre):
+            continue
+        # Avant le premier titre, un pourcentage est une chance de gagner tiree des cotes.
+        garder = lambda s: not (PARI.search(s) or REMPLISSAGE.search(s) or (not titre and "%" in s))
+        paragraphes = [" ".join(filter(garder, re.split(r"(?<=[.!?])\s+", _net(p)))) for p in re.split(r"\[/(?:p|li)\]", corps)]
+        if any(paragraphes):
+            out += filter(None, [titre and f"{titre} :", *paragraphes])
+    return (_m.P.date_of(article.get("publishedAt")) or "date inconnue", "\n".join(out)) if out else None
 
 
 def fixtures(league):

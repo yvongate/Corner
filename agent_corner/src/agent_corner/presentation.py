@@ -67,6 +67,8 @@ def groupes(rows, fuseau, details=None):
                 out += [f"   {x}" for x in (details or {}).get(r["match_id"], ())]
                 if r["lecons"]:
                     out.append(f"   📓 Leçons lues : {r['lecons']}")
+                if r["article"]:
+                    out.append("   📰 Avant-match lu")
             if r["essai"]:
                 out.append(f"   🧪 Essai, pour info seulement : {r['essai']} ({100 * r['essai_proba']:.0f} %)")
     return out + (["", LEGENDE] if any(finale(r) == "OUI" for r in rows) else [])
