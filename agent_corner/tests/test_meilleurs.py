@@ -104,6 +104,19 @@ def test_le_3e_et_le_4e_doivent_valoir_le_coup(monde):
     assert etudies(monde) == ["a1", "a2", "b1"] and "3 retenu(s)" in texte and "2 autre(s) OUI" in texte
 
 
+def test_les_oui_non_etudies_sont_cites_avec_leur_championnat(monde):
+    for id, p, h in (("a1", .80, 1), ("a2", .79, 1), ("a3", .75, 3)):
+        monde.ajouter(A, id, p, h=h)
+    monde.ajouter(B, "b1", .68, reference=.655, h=2)
+    monde.ajouter(B, "non", .60, decision="JE PASSE")
+    fin = monde.analyser().split("2 autre(s) OUI du calcul")[1].splitlines()[1:]
+    h = lambda n: (MAINTENANT + timedelta(hours=n)).strftime("%H:%M")
+    assert fin == [f"{h(2)}  b1 - X (Premier League, calcul 68 %, +2 points)", f"{h(3)}  a3 - X (Serie A, calcul 75 %, +5 points)"]
+    for id in ("a3", "b1"):                                   # etudies par le bouton de leur championnat : plus rien a citer
+        decisions.trancher(id, {"decision": "GARDER", "raison": "calme"})
+    assert "autre(s) OUI du calcul" not in monde.analyser()
+
+
 def test_le_choix_suit_l_ecart_et_non_la_probabilite(monde):
     """81 % dans un championnat a 78 % passe apres 74 % dans un championnat a 64 %."""
     for id in ("a1", "a2"):

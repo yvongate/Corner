@@ -141,7 +141,7 @@ def test_message_pour_info(ligues):
     texte = presentation.message(A, rows, [], timezone.utc)
     assert "⭐ OUI FORT" in texte and "⛔" not in texte                         # la reponse de l'essai ne change pas la decision
     assert texte.count("🧪 Essai, pour info seulement") == 1 and "🧪 Essai, pour info seulement : JE PASSE (69 %)" in texte
-    assert "JE PASSE (69 %)" in presentation.meilleurs(rows, {}, 2, 0, [], None, timezone.utc)
+    assert "JE PASSE (69 %)" in presentation.meilleurs(rows, {}, 2, [], [], None, timezone.utc)
 
 
 def test_bilan_compare_les_deux_calculs(ligues):

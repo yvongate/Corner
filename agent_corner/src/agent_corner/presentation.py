@@ -23,7 +23,7 @@ def message(championnat, rows, erreurs, fuseau):
 
 def meilleurs(rows, details, joues, autres, erreurs, arret, fuseau):
     """Reponse pour tous les championnats. `details` : {match: lignes des scenarios} ;
-    `joues` : matchs du jour calcules ; `autres` : OUI du calcul non retenus ;
+    `joues` : matchs du jour calcules ; `autres` : les OUI du calcul non retenus ;
     `arret` : pourquoi les IA se sont arretees en route."""
     out = ["🌍 Les meilleurs matchs du jour : 5 corners ou moins en 1re mi-temps"]
     if joues:
@@ -33,7 +33,8 @@ def meilleurs(rows, details, joues, autres, erreurs, arret, fuseau):
                 f"Aucun match {'calculé' if erreurs else 'à venir'} aujourd'hui."]
     out += groupes(rows, fuseau, details)
     if autres:
-        out += ["", f"{autres} autre(s) OUI du calcul non étudié(s) : touche leur championnat pour les voir."]
+        out += ["", f"{len(autres)} autre(s) OUI du calcul, pas encore étudié(s) par les IA : touche leur championnat pour les voir."]
+        out += [ligne(r, fuseau, True) for r in autres]
     if arret:
         out += ["", f"⛔ {arret}", f"J'ai arrêté là. {REPRISE}"]
     return "\n".join(out + a_savoir(erreurs))
@@ -49,6 +50,14 @@ def points(r):
     return f"{n:+d} point{'s' if abs(n) > 1 else ''}"
 
 
+def ligne(r, fuseau, championnat=False, ecarts=True):
+    """« 15:15  Levante - Valencia (La Liga, calcul 76 %, +7 points) »."""
+    heure = datetime.fromisoformat(r["start_time"].replace("Z", "+00:00")).astimezone(fuseau).strftime("%H:%M")
+    ligue = f"{reglages.CHAMPIONNATS[r['league']]}, " if championnat else ""
+    dessus = f", {points(r)}" if ecarts else ""
+    return f"{heure}  {r['home']} - {r['away']} ({ligue}calcul {100 * r['proba']:.0f} %{dessus})"
+
+
 def groupes(rows, fuseau, details=None):
     """Les matchs ranges par decision, les OUI forts d'abord ; avec `details`, chaque match porte aussi son championnat et
     ses scenarios."""
@@ -58,10 +67,7 @@ def groupes(rows, fuseau, details=None):
         if groupe:
             out += ["", titre]
         for r in groupe:
-            heure = datetime.fromisoformat(r["start_time"].replace("Z", "+00:00")).astimezone(fuseau).strftime("%H:%M")
-            ligue = "" if details is None else f"{reglages.CHAMPIONNATS[r['league']]}, "
-            dessus = f", {points(r)}" if cle in ("FORT", "OUI") else ""
-            out.append(f"{heure}  {r['home']} - {r['away']} ({ligue}calcul {100 * r['proba']:.0f} %{dessus})")
+            out.append(ligne(r, fuseau, details is not None, cle in ("FORT", "OUI")))
             if cle != "NON RAISONNE":
                 out.append(f"   {r['raison_retrait'] or r['avis_raison'] or 'calcul : ' + r['motif']}")
                 out += [f"   {x}" for x in (details or {}).get(r["match_id"], ())]

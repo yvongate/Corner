@@ -160,7 +160,7 @@ def repondre(etat: Journee):
     rows = decisions.lignes(etat["choisis"])
     autres = [r for r in decisions.lignes([r["match_id"] for r in oui(etat["lignes"])])
               if r["match_id"] not in etat["choisis"] and decisions.finale(r) == "NON RAISONNE"]
-    return {"reponse": presentation.meilleurs(rows, {r["match_id"]: details(r) for r in rows}, len(etat["lignes"]), len(autres), etat["erreurs"],
+    return {"reponse": presentation.meilleurs(rows, {r["match_id"]: details(r) for r in rows}, len(etat["lignes"]), autres, etat["erreurs"],
                                               etat.get("arret"), etat["maintenant"].tzinfo)}
 
 
